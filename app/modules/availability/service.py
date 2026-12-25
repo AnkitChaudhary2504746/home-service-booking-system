@@ -17,7 +17,7 @@ from app.modules.availability.schemas import (
     Slot,
     TimeOffAdmin,
     TimeOffCreate,
-    TimeOffCreated,
+    TimeOffListed,
     WeeklySchedule,
 )
 from app.modules.availability.slots import (
@@ -70,27 +70,37 @@ class AvailabilityService:
 
     # Time off
 
-    def add_time_off(self, provider_id: int, data: TimeOffCreate) -> TimeOffCreated:
-        # The lock makes a booking that is being saved right now show up in the list below.
+    def add_time_off(self, provider_id: int, data: TimeOffCreate) -> TimeOffAdmin:
+        """Only blocks the time. `AbsencePlanner` also takes care of the jobs in it."""
+        # A booking that is being saved right now goes first, so that it is not overlooked.
         self._providers.lock_provider(provider_id)
-        timezone = self._business.get_timezone()
-        starts_at = to_utc(data.starts_at, timezone)
-        ends_at = to_utc(data.ends_at, timezone)
-        if ends_at <= starts_at:
-            raise InvalidInputError("ends_at must be after starts_at")
-
+        period = self.to_period(data)
         time_off = TimeOff(
-            provider_id=provider_id, starts_at=starts_at, ends_at=ends_at, reason=data.reason
+            provider_id=provider_id,
+            starts_at=period.start,
+            ends_at=period.end,
+            reason=data.reason,
         )
         self._availability.add_time_off(time_off)
-        affected = self._bookings.list_open_references(provider_id, starts_at, ends_at)
         self._db.commit()
-        described = TimeOffAdmin.model_validate(time_off).model_dump()
-        return in_timezone(TimeOffCreated(**described, affected_bookings=affected), timezone)
+        return in_timezone(TimeOffAdmin.model_validate(time_off), self._business.get_timezone())
+
+    def get_time_off(self, provider_id: int, time_off_id: int) -> TimeOff:
+        time_off = self._availability.get_time_off(provider_id, time_off_id)
+        if time_off is None:
+            raise NotFoundError("Time off not found")
+        return time_off
+
+    def to_period(self, data: TimeOffCreate) -> TimeRange:
+        timezone = self._business.get_timezone()
+        period = TimeRange(to_utc(data.starts_at, timezone), to_utc(data.ends_at, timezone))
+        if period.end <= period.start:
+            raise InvalidInputError("ends_at must be after starts_at")
+        return period
 
     def list_time_off(
         self, provider_id: int, *, include_past: bool, limit: int, offset: int
-    ) -> tuple[list[TimeOffAdmin], int]:
+    ) -> tuple[list[TimeOffListed], int]:
         self._providers.get_provider(provider_id)
         items, total = self._availability.list_time_off(
             provider_id,
@@ -99,13 +109,21 @@ class AvailabilityService:
             offset=offset,
         )
         timezone = self._business.get_timezone()
-        return [in_timezone(TimeOffAdmin.model_validate(item), timezone) for item in items], total
+        return [
+            in_timezone(
+                TimeOffListed(
+                    **TimeOffAdmin.model_validate(item).model_dump(),
+                    open_jobs=self._bookings.list_open_references(
+                        provider_id, item.starts_at, item.ends_at
+                    ),
+                ),
+                timezone,
+            )
+            for item in items
+        ], total
 
     def remove_time_off(self, provider_id: int, time_off_id: int) -> None:
-        time_off = self._availability.get_time_off(provider_id, time_off_id)
-        if time_off is None:
-            raise NotFoundError("Time off not found")
-        self._availability.delete_time_off(time_off)
+        self._availability.delete_time_off(self.get_time_off(provider_id, time_off_id))
         self._db.commit()
 
     # Day planner

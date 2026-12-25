@@ -20,6 +20,7 @@ Design decisions:
 - [ADR-0008: The booking page for customers](docs/adr/0008-booking-page.md)
 - [ADR-0009: Customer accounts](docs/adr/0009-customer-accounts.md)
 - [ADR-0010: Roles for the admin side](docs/adr/0010-roles.md)
+- [ADR-0011: Jobs of a provider who cannot come](docs/adr/0011-providers-who-cannot-come.md)
 
 ## Structure
 
@@ -46,6 +47,7 @@ app/
     customers/          customer details (same five files)
     bookings/           booking form, status, reschedule, history (same five files)
       schedule.py       booked times, read by availability
+      absence.py        hands over the jobs of a provider who cannot come
     accounts/           customers log in, see all their bookings and details (same five files)
     self_service/       customers open one booking with its Booking ID (same five files)
     notifications/      emails and their wording (same five files)
@@ -156,6 +158,16 @@ view, or can manage. A change counts at once.
 
 - **Admin** can do everything, and only admins see the Team page. This role cannot be changed.
 - **HR** is a starting point: change it, delete it, or add your own roles.
+
+### When a provider cannot come
+
+Add time off on the provider's page, or deactivate them. If they have jobs then, you first see what
+happens:
+
+1. A provider who is free at the same time gets the job. Nothing changes for the customer.
+2. If nobody is free, the customer gets an email and chooses a new time on the booking page.
+
+Until then, the booking is marked "Needs a new time", and **Today** reminds you of it.
 
 ## Booking page for customers
 
@@ -270,7 +282,10 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/admin/providers/{id}` | View one provider |
 | PATCH | `/api/v1/admin/providers/{id}` | Update details, skills, services or status |
 | GET, PUT | `/api/v1/admin/providers/{id}/working-hours` | View or replace the weekly hours |
-| GET, POST | `/api/v1/admin/providers/{id}/time-off` | List or add time off |
+| GET, POST | `/api/v1/admin/providers/{id}/time-off` | List or add time off; jobs in it are handed over |
+| POST | `/api/v1/admin/providers/{id}/time-off/preview` | What would happen to the jobs in this time? |
+| GET | `/api/v1/admin/providers/{id}/deactivation-preview` | What would happen to all their jobs? |
+| POST | `/api/v1/admin/providers/{id}/solve-jobs` | Look again for somebody who is free |
 | DELETE | `/api/v1/admin/providers/{id}/time-off/{time_off_id}` | Remove time off |
 | GET | `/api/v1/admin/services/{id}/available-providers` | Who is free at an exact time |
 | GET | `/api/v1/admin/provider-days` | Working time and time off of all providers on one day |

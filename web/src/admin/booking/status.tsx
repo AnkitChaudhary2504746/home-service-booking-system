@@ -16,6 +16,9 @@ export function StatusTag({ status }: { status: BookingStatus }) {
   return <Tag tone={STATUS[status].tone}>{STATUS[status].label}</Tag>;
 }
 
+/** Shown next to the status when the provider cannot come at the time of the job. */
+export const NewTimeTag = () => <Tag tone="red">Needs a new time</Tag>;
+
 /** The job has not started, so it can still be moved, given to someone else or cancelled. */
 export const isOpen = (status: BookingStatus) =>
   status === "pending" || status === "confirmed" || status === "assigned";

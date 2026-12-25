@@ -132,7 +132,7 @@ def test_broken_templates_are_refused(client, kind, change):
 def test_templates_list_their_placeholders(client):
     templates = {t["kind"]: t for t in client.get(f"{ADMIN}/email-templates").json()}
 
-    assert len(templates) == 6
+    assert len(templates) == 7
     assert "code" in templates["access_code"]["placeholders"]
     assert "code" not in templates["booking_created"]["placeholders"]
 

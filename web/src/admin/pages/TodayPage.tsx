@@ -153,6 +153,7 @@ function Attention({ today, now }: { today: string; now: string }) {
   const bookings = (status: string, more = {}) =>
     ["/admin/bookings", { status, limit: 1, ...more }] as const;
   const pending = useGet<Page<Booking>>(...bookings("pending", { date_from: today }), LIVE);
+  const away = useGet<Page<Booking>>("/admin/bookings", { needs_new_time: true, limit: 1 }, LIVE);
   const stalePending = useGet<Page<Booking>>(...bookings("pending", before), LIVE);
   const staleConfirmed = useGet<Page<Booking>>(...bookings("confirmed", before), LIVE);
   const staleAssigned = useGet<Page<Booking>>(...bookings("assigned", before), LIVE);
@@ -181,6 +182,7 @@ function Attention({ today, now }: { today: string; now: string }) {
   const providers = useGet<Page<Provider>>("/admin/providers", active, withServices);
 
   const queries = [
+    away,
     pending,
     stalePending,
     staleConfirmed,
@@ -196,6 +198,13 @@ function Attention({ today, now }: { today: string; now: string }) {
     if (amount) items.push({ key, to, text });
   };
 
+  const unserved = away.data?.total;
+  add(
+    "new-time",
+    "/bookings?when=all&status=new_time",
+    unserved,
+    `${count(unserved ?? 0, "booking")} ${unserved === 1 ? "needs" : "need"} a new time, because the provider cannot come`,
+  );
   const waiting = pending.data?.total;
   add("pending", "/bookings?status=pending", waiting, `${count(waiting ?? 0, "booking")} waiting to be accepted`);
   const late = todays.data?.items.filter(

@@ -80,8 +80,8 @@ forgotten in new code, and a constraint alone cannot pick the next free provider
 - **The price is copied too,** so later price changes do not affect existing bookings.
 - **Duplicate forms:** the same customer cannot hold the same service at the same time twice.
 - **History:** every change adds a `booking_events` row, and rows are never edited.
-- **Time off and deactivation never block or change bookings.** A sick provider must be marked
-  away at once. The response lists the affected bookings, and the admin reassigns them.
+- **Bookings never block time off or deactivation.** A sick provider must be marked away at once.
+  ADR-0011 describes what happens to the jobs.
 - **Module direction:** `bookings` uses `availability`. Availability needs booked times too, and
   reads them from the small read-only `bookings/schedule.py`, which depends on nothing else.
 

@@ -111,9 +111,24 @@ class TimeOffAdmin(BaseModel):
     reason: str
 
 
+class TimeOffListed(TimeOffAdmin):
+    open_jobs: list[str] = Field(description="Booking IDs that still need another provider or time")
+
+
+class JobHandover(BaseModel):
+    """What happens to a job whose provider cannot come."""
+
+    reference: str
+    service: str
+    starts_at: datetime
+    new_provider: str | None = Field(
+        description="Who does it at the same time. Null: nobody is free, so the customer is asked "
+        "to choose a new time."
+    )
+
+
 class TimeOffCreated(TimeOffAdmin):
-    # Bookings are never moved automatically: the admin decides what to do with each one.
-    affected_bookings: list[str]
+    jobs: list[JobHandover]
 
 
 class Period(BaseModel):

@@ -70,6 +70,7 @@ export function BookingPanel({ reference, onClose }: Props) {
       }
     >
       <ErrorNote error={setStatus.error} />
+      {booking.needs_new_time && <ProviderAway booking={booking} />}
       <Details booking={booking} />
       <History events={booking.history} />
       {task === "move" && <Move booking={booking} path={path} onClose={close} />}
@@ -78,6 +79,18 @@ export function BookingPanel({ reference, onClose }: Props) {
         <Finish booking={booking} path={path} status={task} onClose={close} />
       )}
     </Dialog>
+  );
+}
+
+function ProviderAway({ booking }: { booking: BookingDetail }) {
+  const asked = booking.history.at(-1)?.action === "new_time_requested";
+  return (
+    <p className="note">
+      <strong>{booking.provider.name} cannot come at this time.</strong>{" "}
+      {asked
+        ? "Nobody else was free, so the customer got an email to choose a new time. You can also move it for them, or change the provider."
+        : "Change the provider, or move the booking."}
+    </p>
   );
 }
 
@@ -247,6 +260,8 @@ function describeEvent(event: BookingEvent): string {
       return `Moved to ${when} with ${event.provider.name}.`;
     case "provider_changed":
       return `Given to ${event.provider.name}.`;
+    case "new_time_requested":
+      return "Nobody else was free. The customer was asked to choose a new time.";
     case "status_changed":
       return `Status set to ${STATUS[event.status].label.toLowerCase()}.`;
   }

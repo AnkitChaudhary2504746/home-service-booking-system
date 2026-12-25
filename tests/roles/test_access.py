@@ -49,6 +49,9 @@ AREAS = {
         "GET /providers/{provider_id}/time-off",
         "POST /providers/{provider_id}/time-off",
         "DELETE /providers/{provider_id}/time-off/{time_off_id}",
+        "POST /providers/{provider_id}/time-off/preview",
+        "GET /providers/{provider_id}/deactivation-preview",
+        "POST /providers/{provider_id}/solve-jobs",
         "GET /provider-days",
     },
     "services": {

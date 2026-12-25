@@ -27,10 +27,12 @@ export type ProviderDay = Schemas["ProviderDay"];
 export type Role = Schemas["RoleAdmin"];
 export type Service = Schemas["ServiceAdmin"];
 export type ServicePublic = Schemas["ServicePublic"];
-export type TimeOff = Schemas["TimeOffAdmin"];
+export type TimeOff = Schemas["TimeOffListed"];
 export type TimeOffCreated = Schemas["TimeOffCreated"];
 export type Weekday = Schemas["Weekday"];
 export type WeeklySchedule = Schemas["WeeklySchedule"];
 export type WorkingPeriod = Schemas["WorkingPeriod"];
+
+export type JobHandover = Schemas["JobHandover"];
 
 export type Page<Item> = { items: Item[]; total: number; limit: number; offset: number };

@@ -6,19 +6,25 @@ from enum import StrEnum
 
 from sqlalchemy import (
     CheckConstraint,
+    ColumnElement,
     DateTime,
     ForeignKey,
     Index,
     Numeric,
     String,
     Text,
+    and_,
+    exists,
     func,
+    not_,
+    or_,
     text,
 )
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, aliased, column_property, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin, text_enum
+from app.modules.availability.models import TimeOff
 from app.modules.catalog.models import Service
 from app.modules.customers.models import Customer
 from app.modules.providers.models import Provider
@@ -36,11 +42,26 @@ class BookingStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+# The job has not started, so the booking can still be moved, reassigned or cancelled.
+OPEN = {BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.ASSIGNED}
+
+
 class BookingAction(StrEnum):
     CREATED = "created"
     STATUS_CHANGED = "status_changed"
     RESCHEDULED = "rescheduled"
     PROVIDER_CHANGED = "provider_changed"
+    NEW_TIME_REQUESTED = "new_time_requested"
+
+
+def _is_inactive(provider_id: ColumnElement[int]) -> ColumnElement[bool]:
+    # A name of its own, because queries for bookings already read the providers table.
+    provider = aliased(Provider)
+    return (
+        exists()
+        .where(provider.id == provider_id, not_(provider.is_active))
+        .correlate_except(provider)
+    )
 
 
 class Booking(TimestampMixin, Base):
@@ -90,6 +111,26 @@ class Booking(TimestampMixin, Base):
     service: Mapped[Service] = relationship(lazy="joined", innerjoin=True)
     provider: Mapped[Provider] = relationship(lazy="joined", innerjoin=True)
     history: Mapped[list["BookingEvent"]] = relationship(order_by="BookingEvent.id")
+
+    # Its provider cannot come: they are away then, or not active any more. Worked out by the
+    # database and never stored, so it is always true. It ends when the booking moves or gets
+    # another provider, when the time off is removed, or when the provider is active again.
+    needs_new_time: Mapped[bool] = column_property(
+        and_(
+            status.in_(OPEN),
+            or_(
+                exists()
+                .where(
+                    TimeOff.provider_id == provider_id,
+                    TimeOff.starts_at < ends_at,
+                    TimeOff.ends_at > starts_at,
+                )
+                .correlate_except(TimeOff),
+                # Only visits to come: an old job that nobody closed is not a broken promise.
+                and_(starts_at > func.now(), _is_inactive(provider_id)),
+            ),
+        )
+    )
 
 
 class BookingEvent(Base):

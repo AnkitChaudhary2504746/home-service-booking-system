@@ -1,17 +1,17 @@
+import { useMutation } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave, useSettings } from "../../api/hooks";
-import type { Page, TimeOff, TimeOffCreated } from "../../api/types";
+import type { JobHandover, Page, TimeOff, TimeOffCreated } from "../../api/types";
 import { count } from "../../lib/format";
 import { addDays, dayOf, nowIn, periodLabel } from "../../lib/time";
 import { Confirm } from "../../ui/Confirm";
 import { Dialog } from "../../ui/Dialog";
-import { Field, fieldError, Form, Switch } from "../../ui/Form";
-import { Button, Loaded } from "../../ui/parts";
+import { ErrorNote, Field, fieldError, Form, Switch } from "../../ui/Form";
+import { Button, Loaded, Tag } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
-import { usePanel } from "../panels";
+import { Handovers, resultOf, SolveJobs } from "../booking/handover";
 
 /** `path` is the provider's address in the API. */
 export function TimeOffCard({
@@ -25,7 +25,6 @@ export function TimeOffCard({
 }) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<TimeOff | null>(null);
-  const [affected, setAffected] = useState<string[]>([]);
   const timeOff = useGet<Page<TimeOff>>(`${path}/time-off`, { limit: 100 });
   const remove = useSave(
     (item: TimeOff) => api<void>("DELETE", `${path}/time-off/${item.id}`),
@@ -56,6 +55,15 @@ export function TimeOffCard({
                   <span>
                     <strong>{item.reason || "Time off"}</strong>
                     <small>{periodLabel(item.starts_at, item.ends_at)}</small>
+                    {item.open_jobs.length > 0 && (
+                      <span className="time-off-jobs">
+                        <Tag tone="red">
+                          {count(item.open_jobs.length, "job")} {item.open_jobs.length === 1 ? "needs" : "need"} a
+                          new time
+                        </Tag>
+                        {!readOnly && <SolveJobs path={path} />}
+                      </span>
+                    )}
                   </span>
                   {!readOnly && (
                     <button
@@ -76,15 +84,9 @@ export function TimeOffCard({
       {adding && (
         <TimeOffForm
           path={path}
+          name={name}
           onClose={() => setAdding(false)}
-          onSaved={(references) => {
-            setAdding(false);
-            setAffected(references);
-          }}
         />
-      )}
-      {affected.length > 0 && (
-        <Affected name={name} references={affected} onClose={() => setAffected([])} />
       )}
       {removing && (
         <Confirm
@@ -108,49 +110,15 @@ export function TimeOffCard({
   );
 }
 
-function Affected({
-  name,
-  references,
-  onClose,
-}: {
-  name: string;
-  references: string[];
-  onClose: () => void;
-}) {
-  const [, openBooking] = usePanel("booking");
-  const canOpen = useCan()("bookings");
-  return (
-    <Dialog
-      title={`${count(references.length, "booking")} in this time`}
-      size="small"
-      onClose={onClose}
-      footer={<Button onClick={onClose}>Close</Button>}
-    >
-      <p>
-        The time off is saved, but {name} still has these jobs. Open each one to move it or to give
-        it to someone else.
-      </p>
-      <ul className="mini-list">
-        {references.map((reference) => (
-          <li key={reference}>
-            <button type="button" disabled={!canOpen} onClick={() => openBooking(reference)}>
-              <strong>{reference}</strong>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </Dialog>
-  );
-}
-
+/** Two steps when there are jobs in this time: first see what happens to them, then save. */
 function TimeOffForm({
   path,
+  name,
   onClose,
-  onSaved,
 }: {
   path: string;
+  name: string;
   onClose: () => void;
-  onSaved: (affected: string[]) => void;
 }) {
   const today = dayOf(nowIn(useSettings().timezone));
   const [wholeDays, setWholeDays] = useState(true);
@@ -161,25 +129,48 @@ function TimeOffForm({
     end: "13:00",
     reason: "",
   });
+  const [jobs, setJobs] = useState<JobHandover[]>([]);
   const set = (part: Partial<typeof form>) => setForm({ ...form, ...part });
+  const body = {
+    starts_at: wholeDays ? `${form.firstDay}T00:00` : `${form.firstDay}T${form.start}`,
+    ends_at: wholeDays ? `${addDays(form.lastDay, 1)}T00:00` : `${form.firstDay}T${form.end}`,
+    reason: form.reason,
+  };
   const save = useSave(
-    () =>
-      api<TimeOffCreated>("POST", `${path}/time-off`, {
-        body: {
-          starts_at: wholeDays ? `${form.firstDay}T00:00` : `${form.firstDay}T${form.start}`,
-          ends_at: wholeDays
-            ? `${addDays(form.lastDay, 1)}T00:00`
-            : `${form.firstDay}T${form.end}`,
-          reason: form.reason,
-        },
-      }),
-    ({ affected_bookings }) => {
-      toast("Time off saved.");
-      onSaved(affected_bookings);
+    () => api<TimeOffCreated>("POST", `${path}/time-off`, { body }),
+    (saved) => {
+      toast(`Time off saved. ${resultOf(saved.jobs)}`.trim());
+      onClose();
     },
   );
+  const check = useMutation({
+    mutationFn: () => api<JobHandover[]>("POST", `${path}/time-off/preview`, { body }),
+    onSuccess: (found) => (found.length > 0 ? setJobs(found) : save.mutate(undefined)),
+  });
+  const error = check.error ?? save.error;
   const complete =
     form.firstDay && (wholeDays ? form.lastDay >= form.firstDay : form.end > form.start);
+
+  if (jobs.length > 0) {
+    return (
+      <Dialog
+        title={`${name} has ${count(jobs.length, "job")} in this time`}
+        onClose={onClose}
+        footer={
+          <>
+            <Button onClick={() => setJobs([])}>Go back</Button>
+            <Button look="main" busy={save.isPending} onClick={() => save.mutate(undefined)}>
+              Save time off
+            </Button>
+          </>
+        }
+      >
+        <p>When you save the time off, this happens:</p>
+        <Handovers jobs={jobs} />
+        <ErrorNote error={save.error} />
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog
@@ -192,7 +183,7 @@ function TimeOffForm({
             look="main"
             type="submit"
             form="time-off"
-            busy={save.isPending}
+            busy={check.isPending || save.isPending}
             disabled={!complete}
           >
             Add time off
@@ -203,13 +194,13 @@ function TimeOffForm({
       <Form
         id="time-off"
         className="form form-grid"
-        onSubmit={() => complete && save.mutate(undefined)}
-        error={save.error}
+        onSubmit={() => complete && check.mutate()}
+        error={error}
       >
         <div className="field-wide">
           <Switch label="Whole days" checked={wholeDays} onChange={setWholeDays} />
         </div>
-        <Field label={wholeDays ? "First day" : "Day"} error={fieldError(save.error, "starts_at")}>
+        <Field label={wholeDays ? "First day" : "Day"} error={fieldError(error, "starts_at")}>
           {(props) => (
             <input
               {...props}
@@ -223,7 +214,7 @@ function TimeOffForm({
           )}
         </Field>
         {wholeDays ? (
-          <Field label="Last day" error={fieldError(save.error, "ends_at")}>
+          <Field label="Last day" error={fieldError(error, "ends_at")}>
             {(props) => (
               <input
                 {...props}
@@ -246,7 +237,7 @@ function TimeOffForm({
                 />
               )}
             </Field>
-            <Field label="Until" error={fieldError(save.error, "ends_at")}>
+            <Field label="Until" error={fieldError(error, "ends_at")}>
               {(props) => (
                 <input
                   {...props}

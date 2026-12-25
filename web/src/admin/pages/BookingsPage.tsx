@@ -14,7 +14,7 @@ import {
   Pager,
   SearchBox,
 } from "../../ui/parts";
-import { STATUS, STATUSES, StatusTag } from "../booking/status";
+import { NewTimeTag, STATUS, STATUSES, StatusTag } from "../booking/status";
 import { useFilters, usePanel } from "../panels";
 
 const TIMES = [
@@ -23,6 +23,9 @@ const TIMES = [
   { value: "all", label: "All" },
   { value: "day", label: "One day" },
 ];
+
+/** Not a status of its own: open bookings whose provider cannot come. */
+const NEW_TIME = "new_time";
 
 export function BookingsPage() {
   const settings = useSettings();
@@ -45,7 +48,8 @@ export function BookingsPage() {
       ...range,
       newest_first: when === "past" || when === "all",
       search: get("search"),
-      status: get("status"),
+      status: get("status") === NEW_TIME ? null : get("status"),
+      needs_new_time: get("status") === NEW_TIME ? true : null,
       provider_id: get("provider"),
       service_id: get("service"),
       limit: PAGE_SIZE,
@@ -109,6 +113,7 @@ export function BookingsPage() {
               {STATUS[status].label}
             </option>
           ))}
+          <option value={NEW_TIME}>Needs a new time</option>
         </select>
         {can("providers") && (
           <select
@@ -200,6 +205,7 @@ export function BookingsPage() {
                       <td className="number">{money(booking.price, settings.currency)}</td>
                       <td>
                         <StatusTag status={booking.status} />
+                        {booking.needs_new_time && <NewTimeTag />}
                       </td>
                     </tr>
                   ))}

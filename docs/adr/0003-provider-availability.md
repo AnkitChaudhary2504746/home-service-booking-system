@@ -67,4 +67,4 @@ and the calculation in A is small, so A is both simpler and always correct.
 
 1. [x] Business settings, working hours, time off and free slots
 2. [x] Count existing bookings as busy time (see ADR-0004)
-3. [x] New time off lists the bookings it affects and leaves the decision to the admin (ADR-0004)
+3. [x] New time off hands over the bookings it affects (ADR-0011)

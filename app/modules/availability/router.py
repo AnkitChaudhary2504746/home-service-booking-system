@@ -12,14 +12,16 @@ from app.modules.availability.schemas import (
     LAST_DAY,
     AvailableProvider,
     AvailableSlots,
+    JobHandover,
     Moment,
     ProviderDay,
-    TimeOffAdmin,
     TimeOffCreate,
     TimeOffCreated,
+    TimeOffListed,
     WeeklySchedule,
 )
 from app.modules.availability.service import AvailabilityService
+from app.modules.bookings.absence import AbsencePlanner
 from app.modules.providers.models import Provider
 
 admin_router = APIRouter(prefix="/admin", tags=["Admin: Availability"])
@@ -32,7 +34,12 @@ def get_availability_service(db: DbSession) -> AvailabilityService:
     return AvailabilityService(db)
 
 
+def get_absence_planner(db: DbSession) -> AbsencePlanner:
+    return AbsencePlanner(db)
+
+
 Availability = Annotated[AvailabilityService, Depends(get_availability_service)]
+Planner = Annotated[AbsencePlanner, Depends(get_absence_planner)]
 
 
 @admin_router.get(
@@ -58,18 +65,29 @@ def set_working_hours(
     status_code=status.HTTP_201_CREATED,
     responses=NOT_FOUND,
 )
-def add_time_off(
-    provider_id: PathId, data: TimeOffCreate, availability: Availability
-) -> TimeOffCreated:
+def add_time_off(provider_id: PathId, data: TimeOffCreate, planner: Planner) -> TimeOffCreated:
     """Block a period. For a full day, use 00:00 that day until 00:00 the next day.
 
-    Existing bookings stay as they are. `affected_bookings` lists those to reassign or move.
+    Jobs in this time go to a provider who is free at the same time. If nobody is, the customer
+    gets an email and chooses a new time. `jobs` says what happened to each one.
     """
-    return availability.add_time_off(provider_id, data)
+    return planner.add_time_off(provider_id, data)
+
+
+@admin_router.post(
+    "/providers/{provider_id}/time-off/preview",
+    response_model=list[JobHandover],
+    responses=NOT_FOUND,
+)
+def preview_time_off(
+    provider_id: PathId, data: TimeOffCreate, planner: Planner
+) -> list[JobHandover]:
+    """What would happen to the jobs in this time? Saves nothing."""
+    return planner.preview_time_off(provider_id, data)
 
 
 @admin_router.get(
-    "/providers/{provider_id}/time-off", response_model=Page[TimeOffAdmin], responses=NOT_FOUND
+    "/providers/{provider_id}/time-off", response_model=Page[TimeOffListed], responses=NOT_FOUND
 )
 def list_time_off(
     provider_id: PathId, availability: Availability, page: Pagination, include_past: bool = False

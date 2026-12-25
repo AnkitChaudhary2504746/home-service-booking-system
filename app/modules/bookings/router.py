@@ -59,6 +59,7 @@ def list_bookings(
     service_id: QueryId | None = None,
     date_from: LocalDay = None,
     date_to: LocalDay = None,
+    needs_new_time: bool | None = None,
     search: Annotated[
         str | None, Query(max_length=100, description="Part of the Booking ID or contact name")
     ] = None,
@@ -71,6 +72,7 @@ def list_bookings(
         service_id=service_id,
         date_from=date_from,
         date_to=date_to,
+        needs_new_time=needs_new_time,
         search=search,
         newest_first=newest_first,
         limit=page.limit,

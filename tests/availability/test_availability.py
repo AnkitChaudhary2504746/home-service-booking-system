@@ -59,8 +59,8 @@ def test_time_off_uses_business_time_zone_and_can_be_removed(client, provider, a
 
     assert created["starts_at"] == f"{MONDAY}T10:00:00+05:30"
     assert created["reason"] == "Doctor"
-    assert created.pop("affected_bookings") == []
-    assert client.get(url).json()["items"] == [created]
+    assert created.pop("jobs") == []
+    assert client.get(url).json()["items"] == [{**created, "open_jobs": []}]
     assert client.delete(f"{url}/{created['id']}").status_code == 204
     assert client.get(url).json()["total"] == 0
     assert client.delete(f"{url}/{created['id']}").status_code == 404

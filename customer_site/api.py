@@ -69,6 +69,7 @@ class Booking(BaseModel):
     issue_description: str
     price: Decimal
     can_change: bool
+    needs_new_time: bool  # we cannot come at this time any more
 
 
 class Profile(BaseModel):

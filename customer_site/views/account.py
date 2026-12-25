@@ -55,6 +55,10 @@ def _show_list(
 
     visits = load()
     refresh_when_changed(load, visits)
+    if any(booking.needs_new_time for booking in visits["upcoming"][0]):
+        st.warning(
+            "We can't come at the time of one of your visits. Please open it and choose a new time."
+        )
     _section("upcoming", "Coming up", *visits["upcoming"], limits["upcoming"], business.currency)
     if not visits["upcoming"][0]:
         st.markdown("You have no visits planned.")
@@ -77,13 +81,14 @@ def _section(
 
 def _card(booking: api.Booking, currency: str) -> None:
     start = booking.starts_at
+    css = "needs-new-time" if booking.needs_new_time else escape(booking.status)
     with st.container(key=f"card-booking-{booking.reference}"):
         st.html(
             f'<div class="visit"><div class="date"><span>{start:%b}</span><strong>{start.day}'
             f"</strong><span>{start:%Y}</span></div>"
             f'<div class="card"><span class="name">{escape(booking.service.name)}</span>'
             f'<span class="about">{long_day(start)}, {clock(start)}</span>'
-            f'<span class="facts"><span class="status {escape(booking.status)}">'
+            f'<span class="facts"><span class="status {css}">'
             f"{escape(booking_details.status_label(booking))}</span>"
             f"<strong>{escape(money(booking.price, currency))}</strong></span></div></div>"
         )

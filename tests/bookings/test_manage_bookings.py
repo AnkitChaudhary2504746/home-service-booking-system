@@ -195,20 +195,7 @@ def test_assigning_works_after_the_slot_interval_changes(client, book, act, seco
     act(booking, "assign", {"provider_id": second_provider["id"]})
 
 
-# Time off and deactivation
-
-
-def test_time_off_reports_affected_bookings_without_changing_them(
-    client, book, act, provider, add_time_off, second_provider
-):
-    booking = book()
-    cancelled = book(starts_at=f"{MONDAY}T12:00")
-    act(cancelled, "status", {"status": "cancelled"})
-
-    time_off = add_time_off(provider, f"{MONDAY}T00:00", f"{TUESDAY}T00:00")
-
-    assert time_off["affected_bookings"] == [booking["reference"]]
-    assert act(booking, "assign", {"provider_id": second_provider["id"]})["status"] == "assigned"
+# Deactivation
 
 
 def test_deactivated_provider_keeps_bookings_but_gets_no_new_ones(client, book, service, slots):

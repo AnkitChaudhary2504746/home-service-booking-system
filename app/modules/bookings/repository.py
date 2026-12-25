@@ -57,6 +57,7 @@ class BookingRepository:
         service_id: int | None,
         starts_from: datetime | None,
         starts_before: datetime | None,
+        needs_new_time: bool | None,
         search: str | None,
         newest_first: bool,
         limit: int,
@@ -76,6 +77,8 @@ class BookingRepository:
             filters.append(Booking.starts_at >= starts_from)
         if starts_before is not None:
             filters.append(Booking.starts_at < starts_before)
+        if needs_new_time is not None:
+            filters.append(Booking.needs_new_time == needs_new_time)
         if search:
             filters.append(
                 or_(
@@ -98,7 +101,10 @@ class BookingRepository:
     def list_for_customer(
         self, customer_id: int, *, upcoming: bool, now: datetime, limit: int, offset: int
     ) -> tuple[Sequence[Booking], int]:
-        is_upcoming = and_(Booking.status.not_in(FINISHED), Booking.ends_at > now)
+        # A visit that never took place because the provider was away is still to come.
+        is_upcoming = or_(
+            and_(Booking.status.not_in(FINISHED), Booking.ends_at > now), Booking.needs_new_time
+        )
         filters = (
             Booking.customer_id == customer_id,
             is_upcoming if upcoming else not_(is_upcoming),

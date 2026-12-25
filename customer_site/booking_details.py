@@ -22,6 +22,8 @@ ENDED = {"completed", "cancelled"}
 
 
 def status_label(booking: api.Booking) -> str:
+    if booking.needs_new_time:
+        return "New time needed"
     return STATUS.get(booking.status, booking.status)
 
 
@@ -63,8 +65,21 @@ def _show_actions(booking: api.Booking, access: api.BookingAccess, business: api
         st.info("It is too late to change this visit here. Please contact us.")
         return
 
-    st.subheader("Do your plans change?", anchor=False)
-    if notice := business.customer_change_notice_minutes:
+    if booking.needs_new_time:
+        st.warning(
+            "We are sorry: we can't come at this time any more. "
+            "Please choose a new time that suits you, or cancel the visit."
+        )
+        # Open the free times for them, but only once: they may prefer to cancel.
+        if not st.session_state.get("change_opened"):
+            st.session_state["change_opened"] = True
+            st.session_state["change_kind"] = "move"
+    st.subheader(
+        "When should we come instead?" if booking.needs_new_time else "Do your plans change?",
+        anchor=False,
+    )
+    notice = business.customer_change_notice_minutes
+    if notice and not booking.needs_new_time:
         st.markdown(f"You can move or cancel your visit until {duration(notice)} before it starts.")
     change = st.pills(
         "What do you want to do?",
@@ -144,4 +159,5 @@ def _save(change: Callable[[], api.Booking], success: str) -> None:
         forget("change_reason", "move_week")
         # Set, not removed: only a new value also clears the choice in the browser.
         st.session_state["change_kind"] = None
+        st.session_state["change_opened"] = False
         st.session_state["change_notice"] = success

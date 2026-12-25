@@ -10,9 +10,7 @@ from datetime import datetime
 from sqlalchemy import Row, func, select
 from sqlalchemy.orm import Session
 
-from app.modules.bookings.models import Booking, BookingStatus
-
-FINISHED = (BookingStatus.COMPLETED, BookingStatus.CANCELLED)
+from app.modules.bookings.models import OPEN, Booking, BookingStatus
 
 
 class BookingSchedule:
@@ -46,23 +44,23 @@ class BookingSchedule:
         )
         return {provider_id: count for provider_id, count in rows}
 
-    def list_open_references(self, provider_id: int, start: datetime, end: datetime) -> list[str]:
-        """Booking IDs of jobs that are not finished yet."""
+    def list_open_references(
+        self, provider_id: int, start: datetime, end: datetime | None = None
+    ) -> list[str]:
+        """Booking IDs of jobs that have not started yet, in the order of their times."""
         return list(
             self._db.scalars(
                 select(Booking.reference)
-                .where(
-                    *self._takes_time([provider_id], start, end), Booking.status.not_in(FINISHED)
-                )
-                .order_by(Booking.starts_at)
+                .where(*self._takes_time([provider_id], start, end), Booking.status.in_(OPEN))
+                .order_by(Booking.starts_at, Booking.id)
             )
         )
 
     @staticmethod
-    def _takes_time(provider_ids: Collection[int], start: datetime, end: datetime) -> tuple:
+    def _takes_time(provider_ids: Collection[int], start: datetime, end: datetime | None) -> tuple:
         return (
             Booking.provider_id.in_(provider_ids),
             Booking.status != BookingStatus.CANCELLED,
-            Booking.starts_at < end,
             Booking.ends_at > start,
+            *([Booking.starts_at < end] if end else []),
         )

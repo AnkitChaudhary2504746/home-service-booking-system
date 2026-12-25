@@ -663,8 +663,51 @@ export interface paths {
         /**
          * Update Provider
          * @description Change any field. `service_ids` and `skills` replace the whole current list.
+         *
+         *     With `is_active: false`, their jobs go to a provider who is free at the same time. If nobody
+         *     is, the customer gets an email and chooses a new time.
          */
         patch: operations["update_provider_api_v1_admin_providers__provider_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/providers/{provider_id}/deactivation-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Deactivation
+         * @description What would happen to the jobs of this provider? Changes nothing.
+         */
+        get: operations["preview_deactivation_api_v1_admin_providers__provider_id__deactivation_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/providers/{provider_id}/solve-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Solve Jobs
+         * @description Look again for somebody who is free for the jobs that this provider cannot do.
+         */
+        post: operations["solve_jobs_api_v1_admin_providers__provider_id__solve_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/providers/{provider_id}/working-hours": {
@@ -702,9 +745,30 @@ export interface paths {
          * Add Time Off
          * @description Block a period. For a full day, use 00:00 that day until 00:00 the next day.
          *
-         *     Existing bookings stay as they are. `affected_bookings` lists those to reassign or move.
+         *     Jobs in this time go to a provider who is free at the same time. If nobody is, the customer
+         *     gets an email and chooses a new time. `jobs` says what happened to each one.
          */
         post: operations["add_time_off_api_v1_admin_providers__provider_id__time_off_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/providers/{provider_id}/time-off/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Time Off
+         * @description What would happen to the jobs in this time? Saves nothing.
+         */
+        post: operations["preview_time_off_api_v1_admin_providers__provider_id__time_off_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1210,7 +1274,7 @@ export interface components {
          * BookingAction
          * @enum {string}
          */
-        BookingAction: "created" | "status_changed" | "rescheduled" | "provider_changed";
+        BookingAction: "created" | "status_changed" | "rescheduled" | "provider_changed" | "new_time_requested";
         /** BookingAdmin */
         BookingAdmin: {
             /** Reference */
@@ -1237,6 +1301,11 @@ export interface components {
             issue_description: string;
             /** Price */
             price: string;
+            /**
+             * Needs New Time
+             * @description The provider cannot come. Move the booking or change its provider.
+             */
+            needs_new_time: boolean;
             customer: components["schemas"]["BookingCustomer"];
             provider: components["schemas"]["NamedItem"];
             /**
@@ -1295,6 +1364,11 @@ export interface components {
             issue_description: string;
             /** Price */
             price: string;
+            /**
+             * Needs New Time
+             * @description The provider cannot come. Move the booking or change its provider.
+             */
+            needs_new_time: boolean;
             /**
              * Can Change
              * @description May the customer still move or cancel it?
@@ -1372,6 +1446,11 @@ export interface components {
             issue_description: string;
             /** Price */
             price: string;
+            /**
+             * Needs New Time
+             * @description The provider cannot come. Move the booking or change its provider.
+             */
+            needs_new_time: boolean;
             customer: components["schemas"]["BookingCustomer"];
             provider: components["schemas"]["NamedItem"];
             /**
@@ -1711,7 +1790,7 @@ export interface components {
          * EmailKind
          * @enum {string}
          */
-        EmailKind: "booking_created" | "booking_rescheduled" | "booking_cancelled" | "booking_status_changed" | "access_code" | "login_code";
+        EmailKind: "booking_created" | "booking_rescheduled" | "booking_cancelled" | "booking_status_changed" | "booking_new_time_needed" | "access_code" | "login_code";
         /**
          * EmailStatus
          * @enum {string}
@@ -1752,6 +1831,26 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * JobHandover
+         * @description What happens to a job whose provider cannot come.
+         */
+        JobHandover: {
+            /** Reference */
+            reference: string;
+            /** Service */
+            service: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * New Provider
+             * @description Who does it at the same time. Null: nobody is free, so the customer is asked to choose a new time.
+             */
+            new_provider: string | null;
         };
         /**
          * LoginCodeRequest
@@ -1929,10 +2028,10 @@ export interface components {
             /** Offset */
             offset: number;
         };
-        /** Page[TimeOffAdmin] */
-        Page_TimeOffAdmin_: {
+        /** Page[TimeOffListed] */
+        Page_TimeOffListed_: {
             /** Items */
-            items: components["schemas"]["TimeOffAdmin"][];
+            items: components["schemas"]["TimeOffListed"][];
             /** Total */
             total: number;
             /** Limit */
@@ -2349,8 +2448,30 @@ export interface components {
             ends_at: string;
             /** Reason */
             reason: string;
-            /** Affected Bookings */
-            affected_bookings: string[];
+            /** Jobs */
+            jobs: components["schemas"]["JobHandover"][];
+        };
+        /** TimeOffListed */
+        TimeOffListed: {
+            /** Id */
+            id: number;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Open Jobs
+             * @description Booking IDs that still need another provider or time
+             */
+            open_jobs: string[];
         };
         /** TimeUnavailableResponse */
         TimeUnavailableResponse: {
@@ -3519,6 +3640,7 @@ export interface operations {
                 service_id?: number | null;
                 date_from?: string | null;
                 date_to?: string | null;
+                needs_new_time?: boolean | null;
                 /** @description Part of the Booking ID or contact name */
                 search?: string | null;
                 /** @description Latest start time first */
@@ -4400,6 +4522,122 @@ export interface operations {
             };
         };
     };
+    preview_deactivation_api_v1_admin_providers__provider_id__deactivation_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobHandover"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    solve_jobs_api_v1_admin_providers__provider_id__solve_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobHandover"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_working_hours_api_v1_admin_providers__provider_id__working_hours_get: {
         parameters: {
             query?: never;
@@ -4541,7 +4779,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_TimeOffAdmin_"];
+                    "application/json": components["schemas"]["Page_TimeOffListed_"];
                 };
             };
             /** @description Unauthorized */
@@ -4604,6 +4842,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimeOffCreated"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_time_off_api_v1_admin_providers__provider_id__time_off_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeOffCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobHandover"][];
                 };
             };
             /** @description Unauthorized */

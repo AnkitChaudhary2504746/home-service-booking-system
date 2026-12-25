@@ -5,12 +5,13 @@ import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import { useGet, useSave, useSettings } from "../../api/hooks";
-import type { Booking, Page, Provider, WeeklySchedule } from "../../api/types";
+import type { Booking, JobHandover, Page, Provider, WeeklySchedule } from "../../api/types";
 import { dayOf, friendlyDay, nowIn, timeLabel } from "../../lib/time";
 import { Confirm } from "../../ui/Confirm";
 import { ActiveTag, Button, Loaded, PageHeader, Tag } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
-import { isOpen, StatusTag } from "../booking/status";
+import { Handovers, resultOf, SolveJobs } from "../booking/handover";
+import { isOpen, NewTimeTag, StatusTag } from "../booking/status";
 import { usePanel } from "../panels";
 import { NotFoundPage } from "./NotFoundPage";
 import { ProviderForm } from "./ProviderForm";
@@ -30,11 +31,20 @@ function ProviderScreen({ id }: { id: string }) {
   const canChange = can("providers", "manage");
   const [editing, setEditing] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
+  // Asked as soon as the question is open, so that nobody deactivates without knowing.
+  const jobs = useGet<JobHandover[]>(`${path}/deactivation-preview`, undefined, {
+    enabled: deactivating,
+  });
   const setActive = useSave(
-    (is_active: boolean) => api<Provider>("PATCH", path, { body: { is_active } }),
-    (provider) => {
+    ({ is_active }: { is_active: boolean; jobs?: JobHandover[] }) =>
+      api<Provider>("PATCH", path, { body: { is_active } }),
+    (provider, { jobs: handedOver = [] }) => {
       setDeactivating(false);
-      toast(`${provider.name} is ${provider.is_active ? "active again" : "inactive now"}.`);
+      toast(
+        provider.is_active
+          ? `${provider.name} is active again.`
+          : `${provider.name} is inactive now. ${resultOf(handedOver)}`.trim(),
+      );
     },
   );
 
@@ -77,7 +87,7 @@ function ProviderScreen({ id }: { id: string }) {
                   <Button
                     look="main"
                     busy={setActive.isPending}
-                    onClick={() => setActive.mutate(true)}
+                    onClick={() => setActive.mutate({ is_active: true })}
                   >
                     Activate
                   </Button>
@@ -127,7 +137,9 @@ function ProviderScreen({ id }: { id: string }) {
                     <p className="muted">Skills: {provider.skills.join(", ")}</p>
                   )}
                 </section>
-                {can("bookings") && <NextJobs id={provider.id} />}
+                {can("bookings") && (
+                  <NextJobs id={provider.id} path={path} canSolve={canChange && !provider.is_active} />
+                )}
                 <TimeOffCard path={path} name={provider.name} readOnly={!canChange} />
               </div>
             </div>
@@ -142,15 +154,20 @@ function ProviderScreen({ id }: { id: string }) {
               <Confirm
                 title={`Deactivate ${provider.name}?`}
                 confirm="Deactivate"
-                busy={setActive.isPending}
-                error={setActive.error}
-                onConfirm={() => setActive.mutate(false)}
+                busy={setActive.isPending || jobs.isLoading}
+                error={setActive.error ?? jobs.error}
+                onConfirm={() => setActive.mutate({ is_active: false, jobs: jobs.data })}
                 onClose={() => setDeactivating(false)}
               >
-                <p>
-                  They get no new jobs. The jobs they already have stay with them, so give those to
-                  someone else if needed. You can activate them again at any time.
-                </p>
+                <p>They get no new jobs. You can activate them again at any time.</p>
+                {jobs.data && jobs.data.length > 0 && (
+                  <>
+                    <p>
+                      <strong>This happens to their jobs:</strong>
+                    </p>
+                    <Handovers jobs={jobs.data} />
+                  </>
+                )}
               </Confirm>
             )}
           </>
@@ -160,7 +177,7 @@ function ProviderScreen({ id }: { id: string }) {
   );
 }
 
-function NextJobs({ id }: { id: number }) {
+function NextJobs({ id, path, canSolve }: { id: number; path: string; canSolve: boolean }) {
   const today = dayOf(nowIn(useSettings().timezone));
   const [, openBooking] = usePanel("booking");
   const bookings = useGet<Page<Booking>>("/admin/bookings", {
@@ -182,24 +199,35 @@ function NextJobs({ id }: { id: number }) {
           return next.length === 0 ? (
             <p className="muted">No jobs from today on.</p>
           ) : (
-            <ul className="mini-list">
-              {next.map((booking) => (
-                <li key={booking.reference}>
-                  <button type="button" onClick={() => openBooking(booking.reference)}>
-                    <span>
-                      <strong>
-                        {friendlyDay(dayOf(booking.starts_at), today)},{" "}
-                        {timeLabel(booking.starts_at)}
-                      </strong>
-                      <small>
-                        {booking.service.name} for {booking.contact_name}
-                      </small>
-                    </span>
-                    <StatusTag status={booking.status} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="mini-list">
+                {next.map((booking) => (
+                  <li key={booking.reference}>
+                    <button type="button" onClick={() => openBooking(booking.reference)}>
+                      <span>
+                        <strong>
+                          {friendlyDay(dayOf(booking.starts_at), today)},{" "}
+                          {timeLabel(booking.starts_at)}
+                        </strong>
+                        <small>
+                          {booking.service.name} for {booking.contact_name}
+                        </small>
+                      </span>
+                      {booking.needs_new_time ? (
+                        <NewTimeTag />
+                      ) : (
+                        <StatusTag status={booking.status} />
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {canSolve && next.some((booking) => booking.needs_new_time) && (
+                <div>
+                  <SolveJobs path={path} />
+                </div>
+              )}
+            </>
           );
         }}
       </Loaded>

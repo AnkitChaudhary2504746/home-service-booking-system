@@ -1,5 +1,7 @@
 """Business rules for bookings. Knows nothing about HTTP."""
 
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy.orm import Session
@@ -7,11 +9,13 @@ from sqlalchemy.orm import Session
 from app.core.database import commit_or_conflict
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.schemas import in_timezone
+from app.modules.availability.schemas import JobHandover
 from app.modules.availability.service import AvailabilityService
 from app.modules.availability.slots import TimeRange, to_moment, to_utc
 from app.modules.bookings.models import (
     NO_DUPLICATE_INDEX,
     NO_OVERLAP_CONSTRAINT,
+    OPEN,
     Booking,
     BookingAction,
     BookingEvent,
@@ -42,9 +46,6 @@ CONFLICT_MESSAGES = {
     NO_OVERLAP_CONSTRAINT: "This provider already has a booking at this time",
     NO_DUPLICATE_INDEX: "This service is already booked at this time for this customer",
 }
-
-# The job has not started, so the booking can still be moved, reassigned or cancelled.
-OPEN = {BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.ASSIGNED}
 
 NEXT_STATUSES = {
     BookingStatus.PENDING: {
@@ -189,6 +190,71 @@ class BookingService:
         self._commit()
         return self._describe(booking)
 
+    # When the provider cannot come
+
+    def hand_over(self, reference: str) -> JobHandover | None:
+        """Give the job to somebody who is free at the same time, or ask the customer to move it.
+
+        Returns None if there is nothing to do, because it was changed in the meantime.
+        """
+        booking = self.lock_booking(reference)
+        if not booking.needs_new_time:
+            self._db.rollback()
+            return None
+        note = f"{booking.provider.name} cannot come at this time"
+        replacement = self._find_replacement(booking, lock=True)
+        if replacement:
+            booking.provider = replacement
+            self._record(booking, BookingAction.PROVIDER_CHANGED, note)
+        elif booking.history[-1].action != BookingAction.NEW_TIME_REQUESTED:
+            # Asked once is enough, however often an admin tries again.
+            self._record(booking, BookingAction.NEW_TIME_REQUESTED, note)
+            self._notify(booking, EmailKind.BOOKING_NEW_TIME_NEEDED)
+        self._commit()
+        return self._describe_handover(booking, replacement)
+
+    def preview_handovers(self, references: Iterable[str]) -> list[JobHandover]:
+        """What `hand_over` would do with these jobs, one after the other. Changes nothing."""
+        handovers = []
+        given: dict[int, list[TimeRange]] = defaultdict(list)
+        for reference in references:
+            booking = self._bookings.get(reference)
+            replacement = self._find_replacement(booking, given=given)
+            if replacement:
+                given[replacement.id].append(TimeRange(booking.starts_at, booking.ends_at))
+            handovers.append(self._describe_handover(booking, replacement))
+        return handovers
+
+    def _find_replacement(
+        self,
+        booking: Booking,
+        *,
+        lock: bool = False,
+        given: Mapping[int, Sequence[TimeRange]] | None = None,
+    ) -> Provider | None:
+        """`given` holds jobs that a preview has already promised, to share the work fairly."""
+        if booking.starts_at <= datetime.now(UTC):
+            return None
+        period = TimeRange(booking.starts_at, booking.ends_at)
+        free = [
+            provider
+            for provider in self._providers.list_active_for_service(booking.service_id, lock=lock)
+            if provider.id != booking.provider_id
+            and self._availability.is_provider_free(provider.id, period)
+        ]
+        return self._choose_least_busy(free, booking.starts_at, given) if free else None
+
+    def _describe_handover(self, booking: Booking, provider: Provider | None) -> JobHandover:
+        return in_timezone(
+            JobHandover(
+                reference=booking.reference,
+                service=booking.service.name,
+                starts_at=booking.starts_at,
+                new_provider=provider.name if provider else None,
+            ),
+            self._business.get_timezone(),
+        )
+
     def lock_booking(self, reference: str) -> Booking:
         """Make other changes to this booking wait until the current one is saved."""
         booking = self._bookings.get_for_update(reference)
@@ -211,6 +277,7 @@ class BookingService:
         service_id: int | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
+        needs_new_time: bool | None = None,
         search: str | None = None,
         newest_first: bool = False,
         limit: int,
@@ -226,6 +293,7 @@ class BookingService:
             service_id=service_id,
             starts_from=to_moment(date_from, time.min, timezone) if date_from else None,
             starts_before=to_moment(day_after, time.min, timezone) if day_after else None,
+            needs_new_time=needs_new_time,
             search=search,
             newest_first=newest_first,
             limit=limit,
@@ -275,15 +343,30 @@ class BookingService:
         if moving and moving.provider in free:
             return moving.provider
 
-        # Share the work: the provider with the fewest bookings that day goes first.
+        return self._choose_least_busy(free, starts_at)
+
+    def _choose_least_busy(
+        self,
+        free: Sequence[Provider],
+        starts_at: datetime,
+        given: Mapping[int, Sequence[TimeRange]] | None = None,
+    ) -> Provider:
+        """Share the work: the provider with the fewest bookings that day goes first."""
         timezone = self._business.get_timezone()
         day = starts_at.astimezone(timezone).date()
-        bookings_today = self._schedule.count_by_provider(
-            [provider.id for provider in free],
+        whole_day = TimeRange(
             to_moment(day, time.min, timezone),
             to_moment(day + timedelta(days=1), time.min, timezone),
         )
-        return min(free, key=lambda provider: (bookings_today.get(provider.id, 0), provider.id))
+        booked = self._schedule.count_by_provider(
+            [provider.id for provider in free], whole_day.start, whole_day.end
+        )
+
+        def jobs_that_day(provider: Provider) -> int:
+            promised = (given or {}).get(provider.id, ())
+            return booked.get(provider.id, 0) + sum(whole_day.overlaps(job) for job in promised)
+
+        return min(free, key=lambda provider: (jobs_that_day(provider), provider.id))
 
     @staticmethod
     def _require_open(booking: Booking) -> None:
@@ -292,6 +375,8 @@ class BookingService:
 
     def _is_too_late(self, booking: Booking | BookingDetail) -> bool:
         """Customers must change a visit some time before it starts. Admins always can."""
+        if booking.needs_new_time:
+            return False  # We are the ones who cannot come.
         minutes = self._business.get_settings().customer_change_notice_minutes
         return booking.starts_at - datetime.now(UTC) < timedelta(minutes=minutes)
 

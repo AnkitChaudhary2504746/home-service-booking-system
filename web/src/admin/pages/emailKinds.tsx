@@ -9,6 +9,10 @@ export const EMAIL_KINDS: Record<EmailKind, { label: string; when: string }> = {
     label: "Status changed",
     when: "Sent when a job starts, is completed, or gets another status.",
   },
+  booking_new_time_needed: {
+    label: "New time needed",
+    when: "Sent when the provider cannot come and nobody else is free at that time.",
+  },
   access_code: {
     label: "Access code",
     when: "Sent when a customer opens one booking with its Booking ID.",

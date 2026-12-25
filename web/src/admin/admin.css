@@ -1336,6 +1336,14 @@ td.long-text {
   max-width: 860px;
 }
 
+.time-off-jobs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+
 .person-tags {
   display: flex;
   gap: 6px;

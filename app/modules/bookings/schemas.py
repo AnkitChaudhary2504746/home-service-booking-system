@@ -104,6 +104,9 @@ class BookingFacts(BaseModel):
     address: str
     issue_description: str
     price: Decimal
+    needs_new_time: bool = Field(
+        description="The provider cannot come. Move the booking or change its provider."
+    )
 
 
 class BookingConfirmation(BookingFacts):
