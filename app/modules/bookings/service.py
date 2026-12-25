@@ -1,0 +1,321 @@
+"""Business rules for bookings. Knows nothing about HTTP."""
+
+from datetime import UTC, date, datetime, time, timedelta
+
+from sqlalchemy.orm import Session
+
+from app.core.database import commit_or_conflict
+from app.core.exceptions import ConflictError, NotFoundError
+from app.core.schemas import in_timezone
+from app.modules.availability.service import AvailabilityService
+from app.modules.availability.slots import TimeRange, to_moment, to_utc
+from app.modules.bookings.models import (
+    NO_DUPLICATE_INDEX,
+    NO_OVERLAP_CONSTRAINT,
+    Booking,
+    BookingAction,
+    BookingEvent,
+    BookingStatus,
+)
+from app.modules.bookings.repository import BookingRepository
+from app.modules.bookings.schedule import BookingSchedule
+from app.modules.bookings.schemas import (
+    BookingAdmin,
+    BookingAssign,
+    BookingConfirmation,
+    BookingCreate,
+    BookingDetail,
+    BookingReschedule,
+    BookingStatusChange,
+)
+from app.modules.business.service import BusinessSettingsService
+from app.modules.catalog.service import CatalogService
+from app.modules.customers.schemas import CustomerCreate
+from app.modules.customers.service import CustomerService
+from app.modules.notifications.models import EmailKind
+from app.modules.notifications.service import NotificationService
+from app.modules.providers.models import Provider
+from app.modules.providers.service import ProviderService
+
+CONFLICT_MESSAGES = {
+    NO_OVERLAP_CONSTRAINT: "This provider already has a booking at this time",
+    NO_DUPLICATE_INDEX: "This service is already booked at this time for this customer",
+}
+
+# The job has not started, so the booking can still be moved, reassigned or cancelled.
+OPEN = {BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.ASSIGNED}
+
+NEXT_STATUSES = {
+    BookingStatus.PENDING: {
+        BookingStatus.CONFIRMED,
+        BookingStatus.ASSIGNED,
+        BookingStatus.CANCELLED,
+    },
+    BookingStatus.CONFIRMED: {
+        BookingStatus.PENDING,
+        BookingStatus.ASSIGNED,
+        BookingStatus.IN_PROGRESS,
+        BookingStatus.CANCELLED,
+    },
+    BookingStatus.ASSIGNED: {
+        BookingStatus.PENDING,
+        BookingStatus.CONFIRMED,
+        BookingStatus.IN_PROGRESS,
+        BookingStatus.CANCELLED,
+    },
+    BookingStatus.IN_PROGRESS: {BookingStatus.ASSIGNED, BookingStatus.COMPLETED},
+    BookingStatus.COMPLETED: set(),
+    BookingStatus.CANCELLED: set(),
+}
+
+
+class BookingService:
+    def __init__(self, db: Session) -> None:
+        self._db = db
+        self._bookings = BookingRepository(db)
+        self._schedule = BookingSchedule(db)
+        self._availability = AvailabilityService(db)
+        self._business = BusinessSettingsService(db)
+        self._catalog = CatalogService(db)
+        self._customers = CustomerService(db)
+        self._notifications = NotificationService(db)
+        self._providers = ProviderService(db)
+
+    def create_booking(self, data: BookingCreate) -> BookingConfirmation:
+        service = self._catalog.get_available_service(data.service_id)
+        timezone = self._business.get_timezone()
+        starts_at = to_utc(data.starts_at, timezone)
+
+        # Locks the providers, so from here on nobody else can take the same slot.
+        provider = self._choose_provider(service.id, service.duration, starts_at)
+        customer = self._customers.find_or_add(
+            CustomerCreate(
+                name=data.name,
+                email=data.email,
+                mobile_number=data.mobile_number,
+                address=data.address,
+            )
+        )
+        year = datetime.now(timezone).year
+        booking = Booking(
+            reference=f"BK-{year}-{self._bookings.next_number(year):05d}",
+            status=BookingStatus.ASSIGNED,
+            customer=customer,
+            service=service,
+            provider=provider,
+            starts_at=starts_at,
+            ends_at=starts_at + service.duration,
+            contact_name=data.name,
+            contact_mobile_number=data.mobile_number,
+            address=data.address,
+            issue_description=data.issue_description,
+            price=service.price,
+        )
+        self._bookings.add(booking)
+        self._record(booking, BookingAction.CREATED)
+        self._notify(booking, EmailKind.BOOKING_CREATED)
+        self._commit()
+        return in_timezone(BookingConfirmation.model_validate(booking), timezone)
+
+    def change_status(
+        self, reference: str, data: BookingStatusChange, *, by_customer: bool = False
+    ) -> BookingDetail:
+        booking = self.lock_booking(reference)
+        if data.status not in NEXT_STATUSES[booking.status]:
+            raise ConflictError(
+                f"A booking that is {booking.status.value} cannot become {data.status.value}"
+            )
+        if by_customer:
+            self._require_notice(booking)
+        booking.status = data.status
+        self._record(booking, BookingAction.STATUS_CHANGED, data.note)
+        self._notify_status(booking)
+        self._commit()
+        return self._describe(booking)
+
+    def reschedule(
+        self, reference: str, data: BookingReschedule, *, by_customer: bool = False
+    ) -> BookingDetail:
+        """Move the booking. Its provider stays the same if they are free at the new time."""
+        booking = self.lock_booking(reference)
+        self._require_open(booking)
+        if by_customer:
+            self._require_notice(booking)
+        starts_at = to_utc(data.starts_at, self._business.get_timezone())
+        if starts_at == booking.starts_at:
+            raise ConflictError("The booking is already at this time")
+
+        duration = booking.ends_at - booking.starts_at
+        booking.provider = self._choose_provider(
+            booking.service_id, duration, starts_at, moving=booking
+        )
+        booking.starts_at = starts_at
+        booking.ends_at = starts_at + duration
+        self._record(booking, BookingAction.RESCHEDULED, data.note)
+        self._notify(booking, EmailKind.BOOKING_RESCHEDULED)
+        self._commit()
+        return self._describe(booking)
+
+    def assign_provider(self, reference: str, data: BookingAssign) -> BookingDetail:
+        """Give the booking to a provider chosen by the admin."""
+        booking = self.lock_booking(reference)
+        self._require_open(booking)
+        provider = self._providers.lock_provider(data.provider_id)
+        if not provider.is_active or booking.service_id not in {s.id for s in provider.services}:
+            raise ConflictError("This provider is inactive or does not offer this service")
+        period = TimeRange(booking.starts_at, booking.ends_at)
+        if not self._availability.is_provider_free(
+            provider.id, period, ignore_booking_id=booking.id
+        ):
+            raise ConflictError("This provider is not free at the time of the booking")
+
+        status_changes = booking.status != BookingStatus.ASSIGNED
+        booking.provider = provider
+        booking.status = BookingStatus.ASSIGNED
+        self._record(booking, BookingAction.PROVIDER_CHANGED, data.note)
+        # Customers are not told who is coming, so a new provider alone is not news to them.
+        if status_changes:
+            self._notify_status(booking)
+        self._commit()
+        return self._describe(booking)
+
+    def lock_booking(self, reference: str) -> Booking:
+        """Make other changes to this booking wait until the current one is saved."""
+        booking = self._bookings.get_for_update(reference)
+        if booking is None:
+            raise NotFoundError("Booking not found")
+        return booking
+
+    def get_booking(self, reference: str) -> BookingDetail:
+        booking = self._bookings.get(reference)
+        if booking is None:
+            raise NotFoundError("Booking not found")
+        return self._describe(booking)
+
+    def list_bookings(
+        self,
+        *,
+        status: BookingStatus | None = None,
+        customer_id: int | None = None,
+        provider_id: int | None = None,
+        service_id: int | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        search: str | None = None,
+        newest_first: bool = False,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[BookingAdmin], int]:
+        """`date_from` and `date_to` are local days, and both are included."""
+        timezone = self._business.get_timezone()
+        day_after = date_to + timedelta(days=1) if date_to else None
+        items, total = self._bookings.list(
+            status=status,
+            customer_id=customer_id,
+            provider_id=provider_id,
+            service_id=service_id,
+            starts_from=to_moment(date_from, time.min, timezone) if date_from else None,
+            starts_before=to_moment(day_after, time.min, timezone) if day_after else None,
+            search=search,
+            newest_first=newest_first,
+            limit=limit,
+            offset=offset,
+        )
+        return [in_timezone(BookingAdmin.model_validate(item), timezone) for item in items], total
+
+    # Helpers
+
+    def _choose_provider(
+        self,
+        service_id: int,
+        duration: timedelta,
+        starts_at: datetime,
+        moving: Booking | None = None,
+    ) -> Provider:
+        """Pick a free provider, or refuse and suggest other times."""
+        free = self._availability.find_free_providers(
+            service_id,
+            duration,
+            starts_at,
+            lock=True,
+            ignore_booking_id=moving.id if moving else None,
+        )
+        if not free:
+            suggestions = self._availability.suggest_times(service_id, duration, starts_at)
+            raise ConflictError(
+                "This time is not available",
+                suggested_times=[suggestion.isoformat() for suggestion in suggestions],
+            )
+        if moving and moving.provider in free:
+            return moving.provider
+
+        # Share the work: the provider with the fewest bookings that day goes first.
+        timezone = self._business.get_timezone()
+        day = starts_at.astimezone(timezone).date()
+        bookings_today = self._schedule.count_by_provider(
+            [provider.id for provider in free],
+            to_moment(day, time.min, timezone),
+            to_moment(day + timedelta(days=1), time.min, timezone),
+        )
+        return min(free, key=lambda provider: (bookings_today.get(provider.id, 0), provider.id))
+
+    @staticmethod
+    def _require_open(booking: Booking) -> None:
+        if booking.status not in OPEN:
+            raise ConflictError(f"A booking that is {booking.status.value} cannot be changed")
+
+    def _require_notice(self, booking: Booking) -> None:
+        minutes = self._business.get_settings().customer_change_notice_minutes
+        if booking.starts_at - datetime.now(UTC) < timedelta(minutes=minutes):
+            raise ConflictError(
+                f"Changes are possible until {minutes} minutes before the booking starts. "
+                "Please contact us."
+            )
+
+    @staticmethod
+    def _record(booking: Booking, action: BookingAction, note: str = "") -> None:
+        booking.history.append(
+            BookingEvent(
+                action=action,
+                status=booking.status,
+                starts_at=booking.starts_at,
+                provider=booking.provider,
+                note=note,
+            )
+        )
+
+    def _notify_status(self, booking: Booking) -> None:
+        cancelled = booking.status == BookingStatus.CANCELLED
+        self._notify(
+            booking,
+            EmailKind.BOOKING_CANCELLED if cancelled else EmailKind.BOOKING_STATUS_CHANGED,
+        )
+
+    def _notify(self, booking: Booking, kind: EmailKind) -> None:
+        """Put an email in the outbox. It is saved, or undone, together with the booking."""
+        # Reading the template must not push the unfinished booking to the database yet:
+        # conflicts are handled in _commit().
+        with self._db.no_autoflush:
+            starts_at = booking.starts_at.astimezone(self._business.get_timezone())
+            self._notifications.queue(
+                kind,
+                recipient=booking.customer.email,
+                booking_reference=booking.reference,
+                values={
+                    "customer_name": booking.contact_name,
+                    "booking_id": booking.reference,
+                    "service": booking.service.name,
+                    "date": f"{starts_at:%A}, {starts_at.day} {starts_at:%B %Y}",
+                    "time": f"{starts_at:%I:%M %p}".lstrip("0"),
+                    "address": booking.address,
+                    "price": str(booking.price),
+                    "currency": self._business.get_settings().currency,
+                    "status": booking.status.value.replace("_", " "),
+                },
+            )
+
+    def _describe(self, booking: Booking) -> BookingDetail:
+        return in_timezone(BookingDetail.model_validate(booking), self._business.get_timezone())
+
+    def _commit(self) -> None:
+        commit_or_conflict(self._db, CONFLICT_MESSAGES)

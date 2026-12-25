@@ -1,0 +1,151 @@
+import { X } from "lucide-react";
+import { useState } from "react";
+import { api } from "../../api/client";
+import { useGet, useSave } from "../../api/hooks";
+import type { Page, Provider, Service } from "../../api/types";
+import { Dialog } from "../../ui/Dialog";
+import { Field, fieldError, Form } from "../../ui/Form";
+import { Button, Loaded } from "../../ui/parts";
+import { toast } from "../../ui/Toasts";
+
+type Props = { provider?: Provider; onClose: () => void; onSaved: (provider: Provider) => void };
+
+export function ProviderForm({ provider, onClose, onSaved }: Props) {
+  const [form, setForm] = useState({
+    name: provider?.name ?? "",
+    mobile_number: provider?.mobile_number ?? "",
+    email: provider?.email ?? "",
+    skills: provider?.skills ?? [],
+    service_ids: provider?.services.map((service) => service.id) ?? [],
+  });
+  const [skill, setSkill] = useState("");
+  const services = useGet<Page<Service>>("/admin/services", { limit: 100 });
+  const save = useSave(
+    () => {
+      const skills = withSkill(form.skills, skill); // Typed, but not added with Enter yet.
+      const body = { ...form, skills };
+      return provider
+        ? api<Provider>("PATCH", `/admin/providers/${provider.id}`, { body })
+        : api<Provider>("POST", "/admin/providers", { body });
+    },
+    (saved) => {
+      toast(provider ? "Changes saved." : `${saved.name} added. Now set the working hours.`);
+      onSaved(saved);
+    },
+  );
+  const input = (name: "name" | "mobile_number" | "email", label: string, type: string) => (
+    <Field label={label} error={fieldError(save.error, name)} wide={name === "email"}>
+      {(props) => (
+        <input
+          {...props}
+          type={type}
+          value={form[name]}
+          onChange={(event) => setForm({ ...form, [name]: event.target.value })}
+        />
+      )}
+    </Field>
+  );
+
+  return (
+    <Dialog
+      title={provider ? "Edit provider" : "Add provider"}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Close without saving</Button>
+          <Button look="main" type="submit" form="provider" busy={save.isPending}>
+            {provider ? "Save changes" : "Add provider"}
+          </Button>
+        </>
+      }
+    >
+      <Form
+        id="provider"
+        className="form form-grid"
+        onSubmit={() => save.mutate(undefined)}
+        error={save.error}
+      >
+        {input("name", "Full name", "text")}
+        {input("mobile_number", "Mobile number", "tel")}
+        {input("email", "Email", "email")}
+        <fieldset className="field field-wide">
+          <legend>Services they do</legend>
+          <Loaded query={services} rows={1}>
+            {({ items }) =>
+              items.length === 0 ? (
+                <p className="field-note">Add services first, then choose them here.</p>
+              ) : (
+                <div className="check-chips">
+                  {items.map((service) => (
+                    <label key={service.id}>
+                      <input
+                        type="checkbox"
+                        checked={form.service_ids.includes(service.id)}
+                        onChange={(event) =>
+                          setForm({
+                            ...form,
+                            service_ids: event.target.checked
+                              ? [...form.service_ids, service.id]
+                              : form.service_ids.filter((id) => id !== service.id),
+                          })
+                        }
+                      />
+                      {service.name}
+                      {!service.is_active && " (inactive)"}
+                    </label>
+                  ))}
+                </div>
+              )
+            }
+          </Loaded>
+        </fieldset>
+        <Field
+          label="Skills"
+          optional
+          hint="Press Enter after each one. Only your team sees them."
+          error={fieldError(save.error, "skills")}
+          wide
+        >
+          {(props) => (
+            <div className="chip-input">
+              {form.skills.map((item) => (
+                <span key={item} className="chip">
+                  {item}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm({ ...form, skills: form.skills.filter((other) => other !== item) })
+                    }
+                  >
+                    <X aria-hidden />
+                    <span className="visually-hidden">Remove {item}</span>
+                  </button>
+                </span>
+              ))}
+              <input
+                {...props}
+                type="text"
+                maxLength={50}
+                value={skill}
+                onChange={(event) => setSkill(event.target.value)}
+                onKeyDown={(event) => {
+                  if ((event.key === "Enter" || event.key === ",") && skill.trim()) {
+                    event.preventDefault();
+                    setForm({ ...form, skills: withSkill(form.skills, skill) });
+                    setSkill("");
+                  }
+                }}
+              />
+            </div>
+          )}
+        </Field>
+      </Form>
+    </Dialog>
+  );
+}
+
+function withSkill(skills: string[], typed: string): string[] {
+  const skill = typed.trim();
+  const known = skills.some((item) => item.toLowerCase() === skill.toLowerCase());
+  return !skill || known ? skills : [...skills, skill];
+}

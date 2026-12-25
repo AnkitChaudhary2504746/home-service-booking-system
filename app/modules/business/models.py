@@ -1,0 +1,26 @@
+"""Database table for the business settings."""
+
+from sqlalchemy import CheckConstraint, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.database import Base, TimestampMixin
+
+SETTINGS_ID = 1
+
+
+class BusinessSettings(TimestampMixin, Base):
+    """Company-wide settings that admins can change. The table always has exactly one row."""
+
+    __tablename__ = "business_settings"
+    __table_args__ = (
+        CheckConstraint(f"id = {SETTINGS_ID}", name="single_row"),
+        CheckConstraint("slot_interval_minutes > 0", name="slot_interval_positive"),
+        CheckConstraint("customer_change_notice_minutes >= 0", name="change_notice_not_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    company_name: Mapped[str] = mapped_column(String(100))
+    timezone: Mapped[str] = mapped_column(String(64))
+    currency: Mapped[str] = mapped_column(String(3))
+    slot_interval_minutes: Mapped[int]
+    customer_change_notice_minutes: Mapped[int]

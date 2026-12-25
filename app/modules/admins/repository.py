@@ -1,0 +1,39 @@
+"""Database queries for admins. No business rules here."""
+
+from collections.abc import Sequence
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.modules.admins.models import Admin
+
+
+class AdminRepository:
+    def __init__(self, db: Session) -> None:
+        self._db = db
+
+    def add(self, admin: Admin) -> None:
+        self._db.add(admin)
+
+    def get(self, admin_id: int) -> Admin | None:
+        return self._db.get(Admin, admin_id)
+
+    def get_for_update(self, admin_id: int) -> Admin | None:
+        return self._db.get(Admin, admin_id, with_for_update=True)
+
+    def get_by_email_for_update(self, email: str) -> Admin | None:
+        """The lock makes simultaneous login attempts count one after the other."""
+        return self._db.scalar(
+            select(Admin)
+            .where(func.lower(Admin.email) == email.lower())
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+    def list(self, *, limit: int, offset: int) -> tuple[Sequence[Admin], int]:
+        """Return one page of admins and the total number."""
+        total = self._db.scalar(select(func.count()).select_from(Admin)) or 0
+        admins = self._db.scalars(
+            select(Admin).order_by(func.lower(Admin.name), Admin.id).limit(limit).offset(offset)
+        ).all()
+        return admins, total

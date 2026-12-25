@@ -1,0 +1,267 @@
+import { Mail, Phone, Plus, Users } from "lucide-react";
+import { useState } from "react";
+import { api } from "../../api/client";
+import { useGet, useSave, useSettings } from "../../api/hooks";
+import type { Booking, Customer, Page } from "../../api/types";
+import { count } from "../../lib/format";
+import { dayOf, friendlyDay, nowIn, timeLabel } from "../../lib/time";
+import { Dialog } from "../../ui/Dialog";
+import { Field, fieldError, Form } from "../../ui/Form";
+import {
+  Avatar,
+  Button,
+  Empty,
+  Loaded,
+  PAGE_SIZE,
+  PageHeader,
+  Pager,
+  SearchBox,
+} from "../../ui/parts";
+import { toast } from "../../ui/Toasts";
+import { StatusTag } from "../booking/status";
+import { useFilters, usePanel } from "../panels";
+
+export function CustomersPage() {
+  const { get, setFilters, page, setPage } = useFilters();
+  const [open, setOpen] = usePanel("customer");
+  const [adding, setAdding] = useState(false);
+  const search = get("search");
+  const customers = useGet<Page<Customer>>(
+    "/admin/customers",
+    { search, limit: PAGE_SIZE, offset: page * PAGE_SIZE },
+    { keepPrevious: true },
+  );
+
+  return (
+    <>
+      <title>Customers | Admin</title>
+      <PageHeader title="Customers">
+        <Button look="main" icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>
+          Add customer
+        </Button>
+      </PageHeader>
+      <div className="filters">
+        <SearchBox
+          label="Name, email or mobile number"
+          value={search}
+          onChange={(value) => setFilters({ search: value })}
+        />
+      </div>
+      <Loaded query={customers} rows={6}>
+        {({ items, total }) =>
+          items.length === 0 ? (
+            <Empty
+              icon={<Users aria-hidden />}
+              title={search ? "Nobody matches" : "No customers yet"}
+            >
+              {search
+                ? "Try a part of the name, email or number."
+                : "Customers are added by themselves with their first booking."}
+            </Empty>
+          ) : (
+            <>
+              <table className="table table-links">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Mobile number</th>
+                    <th>Email</th>
+                    <th>Address</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((customer) => (
+                    <tr key={customer.id} onClick={() => setOpen(String(customer.id))}>
+                      <td>
+                        <span className="with-avatar">
+                          <Avatar name={customer.name} />
+                          <button
+                            type="button"
+                            className="row-button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setOpen(String(customer.id));
+                            }}
+                          >
+                            {customer.name}
+                          </button>
+                        </span>
+                      </td>
+                      <td>{customer.mobile_number}</td>
+                      <td className="break">{customer.email}</td>
+                      <td className="long-text">{customer.address}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager total={total} page={page} onChange={setPage} />
+            </>
+          )
+        }
+      </Loaded>
+      {open && <CustomerPanel key={open} id={open} onClose={() => setOpen(null)} />}
+      {adding && (
+        <CustomerForm
+          onClose={() => setAdding(false)}
+          onSaved={(customer) => {
+            setAdding(false);
+            setOpen(String(customer.id));
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function CustomerPanel({ id, onClose }: { id: string; onClose: () => void }) {
+  const today = dayOf(nowIn(useSettings().timezone));
+  const [editing, setEditing] = useState(false);
+  const [, openBooking] = usePanel("booking");
+  const query = useGet<Customer>(`/admin/customers/${encodeURIComponent(id)}`);
+  const bookings = useGet<Page<Booking>>("/admin/bookings", {
+    customer_id: id,
+    newest_first: true,
+    limit: 50,
+  });
+  const customer = query.data;
+
+  return (
+    <Dialog
+      title={customer?.name ?? "Customer"}
+      kind="panel"
+      onClose={onClose}
+      footer={customer && <Button onClick={() => setEditing(true)}>Edit details</Button>}
+    >
+      <Loaded query={query}>
+        {(data) => (
+          <dl className="details">
+            <div>
+              <dt>Contact</dt>
+              <dd className="contact-links">
+                <a href={`tel:${data.mobile_number}`}>
+                  <Phone aria-hidden />
+                  {data.mobile_number}
+                </a>
+                <a href={`mailto:${data.email}`}>
+                  <Mail aria-hidden />
+                  {data.email}
+                </a>
+              </dd>
+            </div>
+            <div>
+              <dt>Address</dt>
+              <dd className="typed-text">{data.address}</dd>
+            </div>
+          </dl>
+        )}
+      </Loaded>
+      <section className="panel-section">
+        <h3>Bookings</h3>
+        <Loaded query={bookings} rows={2}>
+          {({ items, total }) =>
+            items.length === 0 ? (
+              <p className="muted">No bookings yet.</p>
+            ) : (
+              <>
+                <ul className="mini-list">
+                  {items.map((booking) => (
+                    <li key={booking.reference}>
+                      <button type="button" onClick={() => openBooking(booking.reference)}>
+                        <span>
+                          <strong>{booking.service.name}</strong>
+                          <small>
+                            {friendlyDay(dayOf(booking.starts_at), today)},{" "}
+                            {timeLabel(booking.starts_at)}
+                          </small>
+                        </span>
+                        <StatusTag status={booking.status} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {total > items.length && (
+                  <p className="muted">
+                    The latest {items.length} of {count(total, "booking")}.
+                  </p>
+                )}
+              </>
+            )
+          }
+        </Loaded>
+      </section>
+      {editing && customer && (
+        <CustomerForm
+          customer={customer}
+          onClose={() => setEditing(false)}
+          onSaved={() => setEditing(false)}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+function CustomerForm({
+  customer,
+  onClose,
+  onSaved,
+}: {
+  customer?: Customer;
+  onClose: () => void;
+  onSaved: (customer: Customer) => void;
+}) {
+  const [form, setForm] = useState({
+    name: customer?.name ?? "",
+    mobile_number: customer?.mobile_number ?? "",
+    email: customer?.email ?? "",
+    address: customer?.address ?? "",
+  });
+  const save = useSave(
+    () =>
+      customer
+        ? api<Customer>("PATCH", `/admin/customers/${customer.id}`, { body: form })
+        : api<Customer>("POST", "/admin/customers", { body: form }),
+    (saved) => {
+      toast(customer ? "Changes saved." : `${saved.name} added.`);
+      onSaved(saved);
+    },
+  );
+  const input = (name: keyof typeof form, label: string, type: string, wide = false) => (
+    <Field label={label} error={fieldError(save.error, name)} wide={wide}>
+      {(props) => (
+        <input
+          {...props}
+          type={type}
+          value={form[name]}
+          onChange={(event) => setForm({ ...form, [name]: event.target.value })}
+        />
+      )}
+    </Field>
+  );
+
+  return (
+    <Dialog
+      title={customer ? "Edit customer" : "Add customer"}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Close without saving</Button>
+          <Button look="main" type="submit" form="customer" busy={save.isPending}>
+            {customer ? "Save changes" : "Add customer"}
+          </Button>
+        </>
+      }
+    >
+      <Form
+        id="customer"
+        className="form form-grid"
+        onSubmit={() => save.mutate(undefined)}
+        error={save.error}
+      >
+        {input("name", "Full name", "text")}
+        {input("mobile_number", "Mobile number", "tel")}
+        {input("email", "Email", "email", true)}
+        {input("address", "Address", "text", true)}
+      </Form>
+    </Dialog>
+  );
+}
