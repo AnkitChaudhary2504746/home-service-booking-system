@@ -5,10 +5,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from app.core.access_codes import AccessCode
 from app.core.schemas import EmailAddress
 from app.modules.availability.schemas import Moment
 
-AccessCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{6}$")]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)]
 
 

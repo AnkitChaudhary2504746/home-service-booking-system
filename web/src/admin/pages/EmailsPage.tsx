@@ -167,9 +167,11 @@ function EmailPanel({
               Send again
             </Button>
           )}
-          <Button onClick={() => openBooking(email.booking_reference, ["email"])}>
-            Open booking
-          </Button>
+          {email.booking_reference && (
+            <Button onClick={() => openBooking(email.booking_reference, ["email"])}>
+              Open booking
+            </Button>
+          )}
         </div>
       }
     >

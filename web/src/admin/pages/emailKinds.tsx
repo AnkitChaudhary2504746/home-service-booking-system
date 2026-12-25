@@ -11,9 +11,13 @@ export const EMAIL_KINDS: Record<EmailKind, { label: string; when: string }> = {
   },
   access_code: {
     label: "Access code",
-    when: "Sent when a customer wants to see or change their booking.",
+    when: "Sent when a customer opens one booking with its Booking ID.",
   },
+  login_code: { label: "Login code", when: "Sent when a customer logs in or registers." },
 };
+
+/** Customers cannot do without these, so they have no off switch. */
+export const ALWAYS_SENT: EmailKind[] = ["access_code", "login_code"];
 
 export const KINDS = Object.keys(EMAIL_KINDS) as EmailKind[];
 

@@ -80,4 +80,4 @@ gain here, and B can become C later without changing the app itself.
 ## Action items
 
 1. [x] Day planner, bookings, customers, providers, services, emails, settings
-2. [ ] Booking page for customers
+2. [x] Booking page for customers (ADR-0008)

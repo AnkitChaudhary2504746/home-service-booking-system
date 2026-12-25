@@ -5,6 +5,7 @@ from alembic import context
 from app.core.database import Base, engine
 
 # Importing the models registers their tables with Base.metadata.
+from app.modules.accounts import models as account_models  # noqa: F401
 from app.modules.admins import models as admin_models  # noqa: F401
 from app.modules.availability import models as availability_models  # noqa: F401
 from app.modules.bookings import models as booking_models  # noqa: F401

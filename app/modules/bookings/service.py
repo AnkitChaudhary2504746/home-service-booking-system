@@ -25,6 +25,7 @@ from app.modules.bookings.schemas import (
     BookingConfirmation,
     BookingCreate,
     BookingDetail,
+    BookingFacts,
     BookingReschedule,
     BookingStatusChange,
 )
@@ -115,7 +116,7 @@ class BookingService:
         self._record(booking, BookingAction.CREATED)
         self._notify(booking, EmailKind.BOOKING_CREATED)
         self._commit()
-        return in_timezone(BookingConfirmation.model_validate(booking), timezone)
+        return self.describe_for_customer(booking)
 
     def change_status(
         self, reference: str, data: BookingStatusChange, *, by_customer: bool = False
@@ -155,6 +156,15 @@ class BookingService:
         self._notify(booking, EmailKind.BOOKING_RESCHEDULED)
         self._commit()
         return self._describe(booking)
+
+    def reschedule_by_customer(self, reference: str, starts_at: datetime) -> BookingConfirmation:
+        change = BookingReschedule(starts_at=starts_at, note="By the customer")
+        return self.describe_for_customer(self.reschedule(reference, change, by_customer=True))
+
+    def cancel_by_customer(self, reference: str, reason: str) -> BookingConfirmation:
+        note = f"By the customer: {reason}" if reason else "By the customer"
+        change = BookingStatusChange(status=BookingStatus.CANCELLED, note=note)
+        return self.describe_for_customer(self.change_status(reference, change, by_customer=True))
 
     def assign_provider(self, reference: str, data: BookingAssign) -> BookingDetail:
         """Give the booking to a provider chosen by the admin."""
@@ -223,6 +233,22 @@ class BookingService:
         )
         return [in_timezone(BookingAdmin.model_validate(item), timezone) for item in items], total
 
+    def list_for_customer(
+        self, customer_id: int, *, upcoming: bool, limit: int, offset: int
+    ) -> tuple[list[BookingConfirmation], int]:
+        """Upcoming visits with the next one first, or all others with the latest one first."""
+        items, total = self._bookings.list_for_customer(
+            customer_id, upcoming=upcoming, now=datetime.now(UTC), limit=limit, offset=offset
+        )
+        return [self.describe_for_customer(item) for item in items], total
+
+    def describe_for_customer(self, booking: Booking | BookingDetail) -> BookingConfirmation:
+        facts = {name: getattr(booking, name) for name in BookingFacts.model_fields}
+        can_change = booking.status in OPEN and not self._is_too_late(booking)
+        return in_timezone(
+            BookingConfirmation(**facts, can_change=can_change), self._business.get_timezone()
+        )
+
     # Helpers
 
     def _choose_provider(
@@ -264,9 +290,14 @@ class BookingService:
         if booking.status not in OPEN:
             raise ConflictError(f"A booking that is {booking.status.value} cannot be changed")
 
-    def _require_notice(self, booking: Booking) -> None:
+    def _is_too_late(self, booking: Booking | BookingDetail) -> bool:
+        """Customers must change a visit some time before it starts. Admins always can."""
         minutes = self._business.get_settings().customer_change_notice_minutes
-        if booking.starts_at - datetime.now(UTC) < timedelta(minutes=minutes):
+        return booking.starts_at - datetime.now(UTC) < timedelta(minutes=minutes)
+
+    def _require_notice(self, booking: Booking) -> None:
+        if self._is_too_late(booking):
+            minutes = self._business.get_settings().customer_change_notice_minutes
             raise ConflictError(
                 f"Changes are possible until {minutes} minutes before the booking starts. "
                 "Please contact us."

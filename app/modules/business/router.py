@@ -6,9 +6,14 @@ from fastapi import APIRouter, Depends
 
 from app.core.database import DbSession
 from app.modules.business.models import BusinessSettings
-from app.modules.business.schemas import BusinessSettingsAdmin, BusinessSettingsUpdate
+from app.modules.business.schemas import (
+    BusinessPublic,
+    BusinessSettingsAdmin,
+    BusinessSettingsUpdate,
+)
 from app.modules.business.service import BusinessSettingsService
 
+public_router = APIRouter(prefix="/business", tags=["Customer: Company"])
 admin_router = APIRouter(prefix="/admin/settings", tags=["Admin: Settings"])
 
 
@@ -17,6 +22,12 @@ def get_settings_service(db: DbSession) -> BusinessSettingsService:
 
 
 Settings = Annotated[BusinessSettingsService, Depends(get_settings_service)]
+
+
+@public_router.get("", response_model=BusinessPublic)
+def get_business(settings: Settings) -> BusinessSettings:
+    """Everything about the company that the booking page shows."""
+    return settings.get_settings()
 
 
 @admin_router.get("", response_model=BusinessSettingsAdmin)

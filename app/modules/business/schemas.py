@@ -4,15 +4,33 @@ from datetime import datetime
 from typing import Annotated
 from zoneinfo import available_timezones
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    validate_email,
+)
 
-from app.core.schemas import PartialUpdate
+from app.core.schemas import PartialUpdate, normalize_mobile_number
 
 
 def _check_timezone(value: str) -> str:
     if value not in available_timezones():
         raise ValueError("must be a time zone name such as Asia/Kolkata")
     return value
+
+
+def _check_phone(value: str) -> str:
+    """Kept as typed, because spaces make it easier to read."""
+    if value:
+        normalize_mobile_number(value)
+    return value
+
+
+def _check_email(value: str) -> str:
+    return validate_email(value)[1] if value else value
 
 
 Timezone = Annotated[str, Field(max_length=64), AfterValidator(_check_timezone)]
@@ -28,6 +46,14 @@ Currency = Annotated[
 CompanyName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\r\n]+$"),
+]
+Headline = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Intro = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+ContactPhone = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=30), AfterValidator(_check_phone)
+]
+ContactEmail = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=254), AfterValidator(_check_email)
 ]
 ChangeNotice = Annotated[
     int,
@@ -47,14 +73,27 @@ class BusinessSettingsUpdate(PartialUpdate):
     currency: Currency | None = None
     slot_interval_minutes: SlotInterval | None = None
     customer_change_notice_minutes: ChangeNotice | None = None
+    booking_headline: Headline | None = None
+    booking_intro: Intro | None = None
+    contact_phone: ContactPhone | None = None
+    contact_email: ContactEmail | None = None
 
 
-class BusinessSettingsAdmin(BaseModel):
+class BusinessPublic(BaseModel):
+    """What the booking page needs to know about the company."""
+
     model_config = ConfigDict(from_attributes=True)
 
     company_name: str
     timezone: str
     currency: str
-    slot_interval_minutes: int
     customer_change_notice_minutes: int
+    booking_headline: str
+    booking_intro: str
+    contact_phone: str
+    contact_email: str
+
+
+class BusinessSettingsAdmin(BusinessPublic):
+    slot_interval_minutes: int
     updated_at: datetime

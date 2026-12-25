@@ -9,7 +9,7 @@ import { UnsavedGuard } from "../../ui/Confirm";
 import { Field, fieldError, Form, Switch } from "../../ui/Form";
 import { Button, Loaded, PageHeader, Tag } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
-import { EMAIL_KINDS, EmailTabs, KINDS } from "./emailKinds";
+import { ALWAYS_SENT, EMAIL_KINDS, EmailTabs, KINDS } from "./emailKinds";
 import { NotFoundPage } from "./NotFoundPage";
 
 export function WordingPage() {
@@ -111,7 +111,7 @@ function Editor({ template }: { template: EmailTemplate }) {
             <h2>{EMAIL_KINDS[template.kind].label}</h2>
             <p className="muted">{EMAIL_KINDS[template.kind].when}</p>
           </div>
-          {template.kind !== "access_code" && (
+          {!ALWAYS_SENT.includes(template.kind) && (
             <Switch label="Send this email" checked={isActive} onChange={setIsActive} />
           )}
         </div>

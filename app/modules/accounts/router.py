@@ -1,0 +1,128 @@
+"""HTTP endpoints for customers who log in: their details and all their bookings."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.database import DbSession
+from app.core.schemas import CONFLICT, NOT_FOUND, ErrorResponse, Page, Pagination
+from app.modules.accounts.schemas import (
+    Account,
+    BookingPeriod,
+    LoginCodeRequest,
+    LoginCodeResponse,
+    LoginRequest,
+    LoginToken,
+    ProfileUpdate,
+)
+from app.modules.accounts.service import AccountService
+from app.modules.bookings.router import TIME_UNAVAILABLE
+from app.modules.bookings.schemas import BookingConfirmation, BookingReference
+from app.modules.self_service.schemas import CustomerCancel, CustomerReschedule
+
+LOGIN_REQUIRED = {status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse}}
+WRONG_CODE = {status.HTTP_403_FORBIDDEN: {"model": ErrorResponse}}
+
+public_router = APIRouter(prefix="/me", tags=["Customer: My account"])
+
+# Adds the "Authorize" button to the API docs. A missing token is handled in the service layer.
+bearer = HTTPBearer(
+    auto_error=False,
+    scheme_name="Customer login",
+    description="The access_token you get from POST /me/login",
+)
+
+
+def get_account_service(db: DbSession) -> AccountService:
+    return AccountService(db)
+
+
+def get_token(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> str | None:
+    return credentials.credentials if credentials else None
+
+
+Accounts = Annotated[AccountService, Depends(get_account_service)]
+Token = Annotated[str | None, Depends(get_token)]
+
+
+@public_router.post(
+    "/login-code", response_model=LoginCodeResponse, status_code=status.HTTP_202_ACCEPTED
+)
+def request_login_code(data: LoginCodeRequest, accounts: Accounts) -> LoginCodeResponse:
+    """Step 1: get a code by email. New customers use this too; there is no password."""
+    accounts.request_code(data.email)
+    return LoginCodeResponse(
+        detail="A code is on its way. You can ask for another one after a minute."
+    )
+
+
+@public_router.post("/login", response_model=LoginToken, responses=WRONG_CODE)
+def log_in(data: LoginRequest, accounts: Accounts) -> LoginToken:
+    """Step 2: swap the code for an access token. Paste it into the Authorize button above."""
+    return accounts.log_in(data)
+
+
+@public_router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, responses=LOGIN_REQUIRED)
+def log_out(accounts: Accounts, token: Token) -> None:
+    accounts.log_out(token)
+
+
+@public_router.get("", response_model=Account, responses=LOGIN_REQUIRED)
+def get_account(accounts: Accounts, token: Token) -> Account:
+    """`profile` is null for somebody who is new and has not filled in their details."""
+    return accounts.get_account(token)
+
+
+@public_router.put("/profile", response_model=Account, responses={**LOGIN_REQUIRED, **CONFLICT})
+def save_profile(data: ProfileUpdate, accounts: Accounts, token: Token) -> Account:
+    """Register, or change your details. Bookings that exist keep the details they have."""
+    return accounts.save_profile(token, data)
+
+
+@public_router.get("/bookings", response_model=Page[BookingConfirmation], responses=LOGIN_REQUIRED)
+def list_my_bookings(
+    accounts: Accounts,
+    token: Token,
+    page: Pagination,
+    period: Annotated[
+        BookingPeriod, Query(description="Visits still to come, or finished and cancelled ones")
+    ] = BookingPeriod.UPCOMING,
+) -> dict:
+    items, total = accounts.list_bookings(token, period, limit=page.limit, offset=page.offset)
+    return {"items": items, "total": total, "limit": page.limit, "offset": page.offset}
+
+
+@public_router.get(
+    "/bookings/{reference}",
+    response_model=BookingConfirmation,
+    responses={**LOGIN_REQUIRED, **NOT_FOUND},
+)
+def get_my_booking(
+    reference: BookingReference, accounts: Accounts, token: Token
+) -> BookingConfirmation:
+    return accounts.get_booking(token, reference)
+
+
+@public_router.post(
+    "/bookings/{reference}/reschedule",
+    response_model=BookingConfirmation,
+    responses={**LOGIN_REQUIRED, **NOT_FOUND, **TIME_UNAVAILABLE},
+)
+def reschedule_my_booking(
+    reference: BookingReference, data: CustomerReschedule, accounts: Accounts, token: Token
+) -> BookingConfirmation:
+    return accounts.reschedule(token, reference, data)
+
+
+@public_router.post(
+    "/bookings/{reference}/cancel",
+    response_model=BookingConfirmation,
+    responses={**LOGIN_REQUIRED, **NOT_FOUND, **CONFLICT},
+)
+def cancel_my_booking(
+    reference: BookingReference, data: CustomerCancel, accounts: Accounts, token: Token
+) -> BookingConfirmation:
+    return accounts.cancel(token, reference, data)

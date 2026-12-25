@@ -1,0 +1,129 @@
+"""What an admin changes must show on the customer's open page, without a delay."""
+
+import pytest
+
+from customer_site import api
+from tests.customer_site.visitor import (
+    book_visit,
+    bookings,
+    choose_monday,
+    click,
+    fill_in,
+    log_in,
+    text,
+)
+from tests.helpers import ADMIN
+
+
+@pytest.fixture
+def change_service(client, service):
+    def _change(**changes):
+        response = client.patch(f"{ADMIN}/services/{service['id']}", json=changes)
+        assert response.status_code == 200, response.text
+
+    return _change
+
+
+@pytest.fixture
+def ready_page(page, create_service):
+    """Everything is filled in, and only the last click is missing."""
+    create_service(name="Drain cleaning")
+    page.run()
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
+    fill_in(page)
+    return page
+
+
+def test_a_service_that_is_switched_off_disappears_at_once(page, create_service, change_service):
+    create_service(name="Drain cleaning")
+    page.run()
+    assert "Choose Tap repair" in text(page)
+
+    change_service(is_active=False)
+    page.run()
+    assert "Tap repair" not in text(page)
+    assert "Choose Drain cleaning" in text(page)
+
+    change_service(is_active=True)
+    page.run()
+    assert "Choose Tap repair" in text(page)
+
+
+def test_switching_off_a_category_hides_its_services(page, client, category):
+    client.patch(f"{ADMIN}/categories/{category['id']}", json={"is_active": False})
+    page.run()
+    assert "Tap repair" not in text(page)
+
+
+def test_the_chosen_service_is_switched_off(ready_page, client, change_service):
+    change_service(is_active=False)
+    ready_page.run()
+
+    assert not ready_page.exception
+    assert ready_page.warning[0].value.startswith("The service you chose is no longer offered")
+    assert "Not chosen yet" in text(ready_page)
+    assert ready_page.text_input(key="book_name").value == "Test Customer"
+
+    click(ready_page, "Choose Drain cleaning")
+    assert not ready_page.warning
+
+
+def test_it_is_switched_off_just_before_the_last_click(ready_page, client, change_service):
+    change_service(is_active=False)
+    click(ready_page, "Book this visit")
+    assert "Nothing was booked" in text(ready_page)
+    assert bookings(client) == []
+
+
+def test_it_is_switched_off_between_two_requests(page, monkeypatch, change_service):
+    """The list still had the service, but its free times are already gone."""
+    old_list = api.list_services()
+    monkeypatch.setattr(api, "list_services", lambda: old_list)
+    change_service(is_active=False)
+    click(page, "Choose Tap repair")
+    assert "no longer offered" in text(page)
+
+
+def test_nobody_books_at_a_price_they_have_not_seen(ready_page, client, change_service):
+    change_service(price="999.00")
+    click(ready_page, "Book this visit")
+    assert "This service was just changed. Nothing was booked." in text(ready_page)
+    assert "₹999" in text(ready_page)
+    assert bookings(client) == []
+
+    click(ready_page, "Book this visit")
+    assert "Your visit is booked." in text(ready_page)
+    assert bookings(client)[0]["price"] == "999.00"
+
+
+def test_a_booked_visit_stays_when_its_service_is_switched_off(page, client, change_service):
+    book_visit(page)
+    change_service(is_active=False)
+    log_in(page, client)
+    assert "Tap repair" in text(page)
+
+    click(page, "Open BK-")
+    page.pills(key="change_kind").set_value("move").run()
+    assert "This service is no longer offered. Please contact us" in text(page)
+    page.pills(key="change_kind").set_value("cancel").run()
+    click(page, "Cancel my visit")
+    assert "Your visit is cancelled." in text(page)
+
+
+def test_the_admin_writes_the_headline_and_the_contact_details(page, client):
+    assert "Need help?" not in text(page)
+    texts = {
+        "booking_headline": "We fix <everything>",
+        "booking_intro": "Pick a time.",
+        "contact_phone": "+91 98765 00000",
+        "contact_email": "help@example.com",
+    }
+    assert client.patch(f"{ADMIN}/settings", json=texts).status_code == 200
+    page.run()
+
+    shown = text(page)
+    assert "We fix &lt;everything&gt;" in shown
+    assert "Pick a time." in shown
+    assert 'href="tel:+919876500000"' in shown
+    assert 'href="mailto:help@example.com"' in shown

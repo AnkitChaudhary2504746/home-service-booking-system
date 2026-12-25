@@ -1,0 +1,79 @@
+# ADR-0008: Booking page for customers
+
+**Status:** Accepted
+**Date:** 2026-12-25
+**Deciders:** Project owner (chose Streamlit)
+
+## Context
+
+Customers need a page to book a visit, and to view, move or cancel it with their Booking ID and an
+emailed code. The backend for all of this exists. The owner is learning Python and wants the page
+in Python too, instead of the React used for the admin page.
+
+## Decision
+
+A **Streamlit** app: `streamlit_app.py` starts it and `customer_site/` holds its code. It runs as
+its own server on port 8501 and uses **only the public HTTP API**, like any other client. It never
+imports the backend or opens the database.
+
+## Options considered
+
+### Option A: Streamlit that calls the API (chosen)
+
+| Dimension | Assessment |
+|---|---|
+| Complexity | Low: one language, no build step |
+| Cost | Medium: a second server, which keeps memory for every open tab |
+| Scalability | Medium |
+| Team familiarity | High |
+
+**Pros:** only Python; every rule stays in the backend; scripts in the browser can
+never read an access token (ADR-0009). **Cons:** each click goes to the server and back; less control over the
+design than in React.
+
+### Option B: Streamlit that uses the services and the database directly
+
+| Dimension | Assessment |
+|---|---|
+| Complexity | Low |
+| Cost | Low |
+| Scalability | Low |
+| Team familiarity | High |
+
+**Pros:** no HTTP calls. **Cons:** a public page would hold the database password and could skip
+the checks at the edge of the API.
+
+### Option C: A second page in the React app
+
+| Dimension | Assessment |
+|---|---|
+| Complexity | Medium |
+| Cost | Low: no extra server |
+| Scalability | High |
+| Team familiarity | Low |
+
+**Pros:** fastest page, shares its parts with the admin page. **Cons:** another language to learn.
+
+## Trade-off analysis
+
+C is the better choice for a very busy public site. For learning, and for the traffic of one
+company, A is simpler. Because A only uses the public API, C can replace it later without any
+change to the backend.
+
+## Consequences
+
+- Two servers run side by side: the backend (8000) and the booking page (8501).
+- A new public endpoint, `GET /business`, gives the page the company name, currency, time zone,
+  headline and contact details. Admins change them under Settings.
+- To the backend, all customers come from the address of the booking page. Limits per visitor must
+  therefore be set in front of Streamlit, not in front of the API.
+- The page remembers no services, settings or free times: it asks the API on every click. At first
+  it kept them for a minute, and then offered a service that an admin had just switched off. An
+  open page asks again every 15 seconds, and is redrawn only if something changed.
+- Before booking, the page checks that service and price are still the ones the customer saw.
+
+## Action items
+
+1. [x] Booking form, confirmation, and view, move and cancel
+2. [x] Log in and see all bookings (ADR-0009)
+3. [ ] HTTPS and limits per visitor before going live

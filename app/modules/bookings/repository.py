@@ -3,11 +3,13 @@
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.bookings.models import Booking, BookingCounter, BookingStatus
+
+FINISHED = (BookingStatus.COMPLETED, BookingStatus.CANCELLED)
 
 
 class BookingRepository:
@@ -88,6 +90,25 @@ class BookingRepository:
             select(Booking)
             .where(*filters)
             .order_by(*(column.desc() if newest_first else column for column in order))
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        return bookings, total
+
+    def list_for_customer(
+        self, customer_id: int, *, upcoming: bool, now: datetime, limit: int, offset: int
+    ) -> tuple[Sequence[Booking], int]:
+        is_upcoming = and_(Booking.status.not_in(FINISHED), Booking.ends_at > now)
+        filters = (
+            Booking.customer_id == customer_id,
+            is_upcoming if upcoming else not_(is_upcoming),
+        )
+        total = self._db.scalar(select(func.count()).select_from(Booking).where(*filters)) or 0
+        order = (Booking.starts_at, Booking.id)
+        bookings = self._db.scalars(
+            select(Booking)
+            .where(*filters)
+            .order_by(*(column if upcoming else column.desc() for column in order))
             .limit(limit)
             .offset(offset)
         ).all()

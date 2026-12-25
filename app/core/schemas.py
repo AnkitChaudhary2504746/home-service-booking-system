@@ -23,7 +23,7 @@ QueryId = Annotated[int, Query(ge=1, le=MAX_ID)]
 BodyId = Annotated[int, Field(ge=1, le=MAX_ID)]
 
 
-def _normalize_mobile_number(value: str) -> str:
+def normalize_mobile_number(value: str) -> str:
     """Accept "+91 98765-43210" and keep "+919876543210"."""
     number = re.sub(r"[\s().-]", "", value)
     if not re.fullmatch(r"\+?[0-9]{7,15}", number):
@@ -34,7 +34,7 @@ def _normalize_mobile_number(value: str) -> str:
 PersonName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
 # Saved in lower case, because people type the same address in different ways.
 EmailAddress = Annotated[EmailStr, Field(max_length=254), AfterValidator(str.lower)]
-MobileNumber = Annotated[str, Field(max_length=30), AfterValidator(_normalize_mobile_number)]
+MobileNumber = Annotated[str, Field(max_length=30), AfterValidator(normalize_mobile_number)]
 
 
 class PartialUpdate(BaseModel):

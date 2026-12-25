@@ -40,6 +40,9 @@ class CustomerService:
         self._commit()
         return customer
 
+    def find_by_email(self, email: str) -> Customer | None:
+        return self._customers.get_by_email(email)
+
     def get_customer(self, customer_id: int) -> Customer:
         customer = self._customers.get(customer_id)
         if customer is None:

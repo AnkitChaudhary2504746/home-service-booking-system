@@ -9,7 +9,13 @@ from app.core.config import get_settings
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.core.schemas import in_timezone
 from app.modules.business.service import BusinessSettingsService
-from app.modules.notifications.models import Email, EmailKind, EmailStatus, EmailTemplate
+from app.modules.notifications.models import (
+    CODE_KINDS,
+    Email,
+    EmailKind,
+    EmailStatus,
+    EmailTemplate,
+)
 from app.modules.notifications.repository import NotificationRepository
 from app.modules.notifications.schemas import (
     EmailAdmin,
@@ -32,7 +38,12 @@ class NotificationService:
     # Outbox
 
     def queue(
-        self, kind: EmailKind, *, recipient: str, booking_reference: str, values: Mapping[str, str]
+        self,
+        kind: EmailKind,
+        *,
+        recipient: str,
+        values: Mapping[str, str],
+        booking_reference: str = "",
     ) -> None:
         """Add an email to the outbox, as part of the caller's transaction.
 
@@ -80,7 +91,7 @@ class NotificationService:
             email.status = EmailStatus.SENT
             email.sent_at = now
             email.last_error = ""
-            if email.kind == EmailKind.ACCESS_CODE and get_settings().email_delivery == "smtp":
+            if email.kind in CODE_KINDS and get_settings().email_delivery == "smtp":
                 email.body = "(erased after sending, because it contained a secret code)"
         self._db.commit()
         return True
@@ -129,9 +140,9 @@ class NotificationService:
                     f"Unknown placeholder: {', '.join(unknown)}. "
                     f"Available: {', '.join(PLACEHOLDERS[kind])}"
                 )
-        if kind == EmailKind.ACCESS_CODE:
+        if kind in CODE_KINDS:
             if data.is_active is False:
-                raise InvalidInputError("Customers need this email to manage their bookings")
+                raise InvalidInputError("Customers need this email to log in or open a booking")
             if data.body is not None and "{code}" not in data.body:
                 raise InvalidInputError("The body must contain {code}")
             if data.subject is not None and "{code}" in data.subject:

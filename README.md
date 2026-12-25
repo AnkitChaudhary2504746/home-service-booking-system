@@ -1,9 +1,12 @@
 # Home Service Booking System
 
-FastAPI and PostgreSQL backend for booking home services.
-Finished so far: **Categories, Services, Providers, Availability, Customers, Bookings, Emails,
-customer self-service, admin login and the admin page**. Still to come: the booking page for
-customers. All business data is managed by admins; none of it is fixed in code.
+Book home services online. Three parts work together:
+
+- the **backend** (FastAPI and PostgreSQL) with all rules, on port 8000
+- the **admin page** (React), at `/admin` on the same port
+- the **booking page for customers** (Streamlit), on port 8501
+
+All business data is managed by admins; none of it is fixed in code.
 
 Design decisions:
 
@@ -14,6 +17,8 @@ Design decisions:
 - [ADR-0005: Emails and customer verification](docs/adr/0005-emails-and-customer-verification.md)
 - [ADR-0006: Admin login](docs/adr/0006-admin-login.md)
 - [ADR-0007: The admin page](docs/adr/0007-admin-page.md)
+- [ADR-0008: The booking page for customers](docs/adr/0008-booking-page.md)
+- [ADR-0009: Customer accounts](docs/adr/0009-customer-accounts.md)
 
 ## Structure
 
@@ -26,6 +31,7 @@ app/
     database.py         database connection and sessions
     exceptions.py       business errors -> HTTP responses
     schemas.py          pagination and other shared schemas
+    access_codes.py     emailed codes and the access tokens they are swapped for
   modules/
     catalog/            categories and services
       router.py         HTTP endpoints
@@ -39,7 +45,8 @@ app/
     customers/          customer details (same five files)
     bookings/           booking form, status, reschedule, history (same five files)
       schedule.py       booked times, read by availability
-    self_service/       customers manage their own booking (same five files)
+    accounts/           customers log in, see all their bookings and details (same five files)
+    self_service/       customers open one booking with its Booking ID (same five files)
     notifications/      emails and their wording (same five files)
       templates.py      filling in the placeholders
       sender.py         SMTP or the local test inbox
@@ -51,7 +58,24 @@ app/
       cli.py            creates the first admin
     business/           company-wide settings (same five files)
 migrations/             versioned database changes
-tests/                  mirrors app/modules
+tests/                  mirrors app/modules, plus the booking page
+run.sh                  starts everything for development
+streamlit_app.py        starts the booking page for customers
+customer_site/          the booking page; it only uses the public API
+  main.py               the page itself: header, menu and the chosen view
+  views/                one file per page: book, account, profile, one_booking
+  session.py            who is logged in
+  login_cookie.py       keeps them logged in after a reload
+  login_form.py         log in or register with an emailed code
+  booking_details.py    one booking, and moving or cancelling it
+  live.py               refreshes an open page when an admin changes something
+  time_picker.py        choose a day and a free time
+  form_fields.py        fields about a person and their error messages
+  api.py                calls to the backend
+  formatting.py         prices, times and texts
+  theme.py, theme.css   header, job ticket and styles
+  static/               fonts
+.streamlit/config.toml  its address, colours and fonts
 web/                    the web pages (React and TypeScript)
   src/
     api/                calls to the backend; schema.ts is generated from it
@@ -99,6 +123,14 @@ ln -s "$PWD/.venv" ~/.venvs/home-service
 
 ## Run
 
+One command starts the backend, the booking page and, if `.env` uses it, Mailpit:
+
+```bash
+./run.sh
+```
+
+`Ctrl+C` stops them all. To start only the backend with the admin page:
+
 ```bash
 uvicorn app.main:app --reload --reload-dir app
 ```
@@ -113,6 +145,28 @@ passwords, that account has to wait 5 minutes.
 
 To try the API itself, open the API documentation, click **Authorize** and use the "Admin login"
 form: your email goes in `username`; leave `client_id` and `client_secret` empty.
+
+## Booking page for customers
+
+`./run.sh` starts it. To start it alone, in a second terminal while the backend runs:
+
+```bash
+source .venv/bin/activate && streamlit run streamlit_app.py
+```
+
+Then open http://127.0.0.1:8501. Changes by an admin show up on the next click, and on an open
+page within 15 seconds. The headline, the contact details and all services come from the admin page.
+The page finds the backend through `BASE_URL` in `.env`.
+
+Customers can:
+
+- **book a visit**, with or without an account
+- **log in or register** with their email address and a code sent to it; there is no password
+- see **all their bookings**, also earlier ones made with the same email address
+- **move or cancel** a visit, and change their name, number and address
+- open one booking with its Booking ID and an emailed code, without logging in
+
+A login lasts 30 days, or until they log out.
 
 ## Emails
 
@@ -132,7 +186,7 @@ SMTP_PORT=1025
 SMTP_SECURITY=none
 ```
 
-Start it in a second terminal, restart the server, and read the emails at http://localhost:8025:
+Then `./run.sh` starts it too, and you read the emails at http://localhost:8025. To start it alone:
 
 ```bash
 mailpit --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025 --disable-version-check
@@ -179,7 +233,8 @@ that no longer fits.
 
 ## Endpoints
 
-Everything under `/api/v1/admin` needs an admin login.
+Everything under `/api/v1/admin` needs an admin login. Everything under `/api/v1/me` needs a
+customer login, except the two steps to log in.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -216,7 +271,8 @@ Everything under `/api/v1/admin` needs an admin login.
 | GET | `/api/v1/admin/email-delivery` | Are emails really sent, or kept in the test inbox? |
 | GET | `/api/v1/admin/email-templates` | The wording of every email |
 | PATCH | `/api/v1/admin/email-templates/{kind}` | Change the wording or switch an email off |
-| GET, PATCH | `/api/v1/admin/settings` | Company name, time zone, currency, slot spacing, notice for changes |
+| GET, PATCH | `/api/v1/admin/settings` | Company name, time zone, currency, slot spacing, notice for changes, texts and contact details of the booking page |
+| GET | `/api/v1/business` | Customers: company name, contact details and texts of the booking page |
 | GET | `/api/v1/categories` | Customers: list active categories |
 | GET | `/api/v1/services` | Customers: list active services |
 | GET | `/api/v1/services/{id}` | Customers: view one active service |
@@ -227,6 +283,15 @@ Everything under `/api/v1/admin` needs an admin login.
 | GET | `/api/v1/bookings/{booking_id}` | Customers: view their booking (token needed) |
 | POST | `/api/v1/bookings/{booking_id}/reschedule` | Customers: move it (token needed) |
 | POST | `/api/v1/bookings/{booking_id}/cancel` | Customers: cancel it (token needed) |
+| POST | `/api/v1/me/login-code` | Customers: get a login code by email |
+| POST | `/api/v1/me/login` | Customers: swap the code for an access token |
+| POST | `/api/v1/me/logout` | Customers: end the login |
+| GET | `/api/v1/me` | Customers: email address and details |
+| PUT | `/api/v1/me/profile` | Customers: register, or change name, number and address |
+| GET | `/api/v1/me/bookings` | Customers: all their bookings, upcoming or past |
+| GET | `/api/v1/me/bookings/{booking_id}` | Customers: one of their bookings |
+| POST | `/api/v1/me/bookings/{booking_id}/reschedule` | Customers: move it |
+| POST | `/api/v1/me/bookings/{booking_id}/cancel` | Customers: cancel it |
 
 **Before deployment:** use HTTPS, and add limits per visitor on login and the public endpoints
 (see ADR-0006).

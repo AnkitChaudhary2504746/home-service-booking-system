@@ -110,4 +110,4 @@ Decisions specific to the Services feature:
 5. [x] Customers, bookings, provider assignment and conflict prevention (see ADR-0004)
 6. [x] Email notifications and customer verification (see ADR-0005)
 7. [x] Admin login (see ADR-0006)
-8. [ ] Booking page and admin page (admin page done, see ADR-0007)
+8. [x] Admin page (ADR-0007) and booking page (ADR-0008)

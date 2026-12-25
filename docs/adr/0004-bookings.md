@@ -12,7 +12,8 @@ never give one provider two jobs at the same time, even when requests arrive tog
 
 Rules already approved by the project owner:
 
-- No customer accounts: a customer is matched or created by email.
+- No customer accounts: a customer is matched or created by email. (Accounts came later, see
+  ADR-0009. Booking still needs none.)
 - Among free providers, choose the one with the fewest bookings that day.
 - If nobody is free, refuse the booking and suggest other times.
 - A booking starts as `assigned`. It can be moved or cancelled only before the job starts.

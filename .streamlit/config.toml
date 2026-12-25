@@ -1,0 +1,53 @@
+# The booking page: streamlit run streamlit_app.py
+
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+enableStaticServing = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+# Customers never see program errors; they are printed in the terminal.
+showErrorDetails = "none"
+
+[theme]
+base = "light"
+primaryColor = "#0f4c42"
+backgroundColor = "#f3f6f5"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#10201d"
+borderColor = "#aebdb8"
+linkColor = "#0f4c42"
+baseRadius = "8px"
+buttonRadius = "8px"
+showWidgetBorder = true
+font = "Inter, system-ui, sans-serif"
+headingFont = "Space Grotesk, system-ui, sans-serif"
+headingFontWeights = [700, 700, 600]
+
+# The fonts are in customer_site/static/, so that no visitor data goes to a font service.
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/inter-latin.woff2"
+weight = "100 900"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/inter-latin-ext.woff2"
+weight = "100 900"
+unicodeRange = "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C4"
+
+[[theme.fontFaces]]
+family = "Space Grotesk"
+url = "app/static/space-grotesk-latin.woff2"
+weight = "300 700"
+
+[[theme.fontFaces]]
+family = "Space Grotesk"
+url = "app/static/space-grotesk-latin-ext.woff2"
+weight = "300 700"
+unicodeRange = "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C4"

@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import Path
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.core.schemas import BodyId, EmailAddress, ErrorResponse, MobileNumber, PersonName
 from app.modules.availability.schemas import Moment
@@ -89,8 +89,8 @@ class BookingCustomer(NamedItem):
     email: str
 
 
-class BookingConfirmation(BaseModel):
-    """What the customer gets back after submitting the form."""
+class BookingFacts(BaseModel):
+    """What both customers and admins see of a booking."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -106,7 +106,13 @@ class BookingConfirmation(BaseModel):
     price: Decimal
 
 
-class BookingAdmin(BookingConfirmation):
+class BookingConfirmation(BookingFacts):
+    """What customers see. The provider and the history, with its internal notes, stay out."""
+
+    can_change: bool = Field(description="May the customer still move or cancel it?")
+
+
+class BookingAdmin(BookingFacts):
     customer: BookingCustomer
     provider: NamedItem
     created_at: datetime

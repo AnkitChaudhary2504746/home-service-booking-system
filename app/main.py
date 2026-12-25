@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, FastAPI, status
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.schemas import ErrorResponse
+from app.modules.accounts.router import public_router as accounts_public_router
 from app.modules.admins.dependencies import require_admin
 from app.modules.admins.router import admin_router as admins_admin_router
 from app.modules.admins.router import public_router as admins_public_router
@@ -17,6 +18,7 @@ from app.modules.availability.router import public_router as availability_public
 from app.modules.bookings.router import admin_router as bookings_admin_router
 from app.modules.bookings.router import public_router as bookings_public_router
 from app.modules.business.router import admin_router as business_admin_router
+from app.modules.business.router import public_router as business_public_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.catalog.router import public_router as catalog_public_router
 from app.modules.customers.router import admin_router as customers_admin_router
@@ -65,10 +67,12 @@ def create_app() -> FastAPI:
     # Open to everyone.
     public_api = APIRouter()
     public_api.include_router(admins_public_router)
+    public_api.include_router(business_public_router)
     public_api.include_router(catalog_public_router)
     public_api.include_router(availability_public_router)
     public_api.include_router(bookings_public_router)
     public_api.include_router(self_service_public_router)
+    public_api.include_router(accounts_public_router)
 
     api = APIRouter(prefix="/api/v1")
     api.include_router(public_api)

@@ -47,6 +47,10 @@ function Business() {
     timezone: settings.timezone,
     slot_interval_minutes: String(settings.slot_interval_minutes),
     customer_change_notice_minutes: String(settings.customer_change_notice_minutes),
+    booking_headline: settings.booking_headline,
+    booking_intro: settings.booking_intro,
+    contact_phone: settings.contact_phone,
+    contact_email: settings.contact_email,
   };
   const [edited, setEdited] = useState<Partial<typeof saved>>({});
   const form = { ...saved, ...edited };
@@ -76,7 +80,7 @@ function Business() {
         <Field
           label="Company name"
           error={error("company_name")}
-          hint="Shown to customers in every email."
+          hint="Shown to customers on the booking page and in every email."
           wide
         >
           {(props) => (
@@ -137,6 +141,58 @@ function Business() {
               inputMode="numeric"
               value={form.customer_change_notice_minutes}
               onChange={set("customer_change_notice_minutes")}
+            />
+          )}
+        </Field>
+        <Field label="Headline of the booking page" error={error("booking_headline")} wide>
+          {(props) => (
+            <input
+              {...props}
+              type="text"
+              maxLength={100}
+              value={form.booking_headline}
+              onChange={set("booking_headline")}
+            />
+          )}
+        </Field>
+        <Field label="Text below the headline" error={error("booking_intro")} optional wide>
+          {(props) => (
+            <textarea
+              {...props}
+              rows={2}
+              maxLength={300}
+              value={form.booking_intro}
+              onChange={set("booking_intro")}
+            />
+          )}
+        </Field>
+        <Field
+          label="Phone for customers"
+          error={error("contact_phone")}
+          hint="Shown at the end of the booking page."
+          optional
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="tel"
+              value={form.contact_phone}
+              onChange={set("contact_phone")}
+            />
+          )}
+        </Field>
+        <Field
+          label="Email for customers"
+          error={error("contact_email")}
+          hint="Shown at the end of the booking page."
+          optional
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="email"
+              value={form.contact_email}
+              onChange={set("contact_email")}
             />
           )}
         </Field>

@@ -119,6 +119,9 @@ def test_admin_can_change_wording_and_switch_an_email_off(client, book, act, ema
         ("access_code", {"body": "Hello"}),
         ("access_code", {"subject": "Code {code}"}),
         ("access_code", {"is_active": False}),
+        ("login_code", {"body": "Hello"}),
+        ("login_code", {"body": "{code} for {booking_id}"}),
+        ("login_code", {"is_active": False}),
         ("unknown_kind", {"subject": "Hi"}),
     ],
 )
@@ -129,7 +132,7 @@ def test_broken_templates_are_refused(client, kind, change):
 def test_templates_list_their_placeholders(client):
     templates = {t["kind"]: t for t in client.get(f"{ADMIN}/email-templates").json()}
 
-    assert len(templates) == 5
+    assert len(templates) == 6
     assert "code" in templates["access_code"]["placeholders"]
     assert "code" not in templates["booking_created"]["placeholders"]
 

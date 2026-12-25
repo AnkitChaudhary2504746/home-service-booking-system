@@ -25,6 +25,7 @@ PLACEHOLDERS: dict[EmailKind, tuple[str, ...]] = {
     EmailKind.BOOKING_CANCELLED: _BOOKING_PLACEHOLDERS,
     EmailKind.BOOKING_STATUS_CHANGED: _BOOKING_PLACEHOLDERS,
     EmailKind.ACCESS_CODE: ("company", "customer_name", "booking_id", "code", "valid_minutes"),
+    EmailKind.LOGIN_CODE: ("company", "code", "valid_minutes"),
 }
 
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")

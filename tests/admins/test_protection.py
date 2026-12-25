@@ -9,6 +9,7 @@ from tests.helpers import ADMIN
 OPEN_TO_EVERYONE = {
     "GET /health",
     "POST /api/v1/auth/login",
+    "GET /api/v1/business",
     "GET /api/v1/categories",
     "GET /api/v1/services",
     "GET /api/v1/services/{service_id}",
@@ -20,6 +21,16 @@ OPEN_TO_EVERYONE = {
     "GET /api/v1/bookings/{reference}",
     "POST /api/v1/bookings/{reference}/reschedule",
     "POST /api/v1/bookings/{reference}/cancel",
+    # Customer login. Everything after it checks the customer's own token.
+    "POST /api/v1/me/login-code",
+    "POST /api/v1/me/login",
+    "POST /api/v1/me/logout",
+    "GET /api/v1/me",
+    "PUT /api/v1/me/profile",
+    "GET /api/v1/me/bookings",
+    "GET /api/v1/me/bookings/{reference}",
+    "POST /api/v1/me/bookings/{reference}/reschedule",
+    "POST /api/v1/me/bookings/{reference}/cancel",
 }
 
 

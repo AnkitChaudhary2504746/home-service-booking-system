@@ -24,3 +24,9 @@ class BusinessSettings(TimestampMixin, Base):
     currency: Mapped[str] = mapped_column(String(3))
     slot_interval_minutes: Mapped[int]
     customer_change_notice_minutes: Mapped[int]
+    # The first words on the booking page.
+    booking_headline: Mapped[str] = mapped_column(String(100))
+    booking_intro: Mapped[str] = mapped_column(String(300))
+    # Shown to customers who need help. Empty means: not shown.
+    contact_phone: Mapped[str] = mapped_column(String(30))
+    contact_email: Mapped[str] = mapped_column(String(254))

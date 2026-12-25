@@ -9,7 +9,7 @@ UNIQUE_CUSTOMER_EMAIL_INDEX = "uq_customers_email_lower"
 
 
 class Customer(TimestampMixin, Base):
-    """A person who books services. The email identifies them; there is no login."""
+    """A person who books services. The email identifies them, also when they log in."""
 
     __tablename__ = "customers"
 

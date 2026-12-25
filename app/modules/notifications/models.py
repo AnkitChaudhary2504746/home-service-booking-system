@@ -15,6 +15,11 @@ class EmailKind(StrEnum):
     BOOKING_CANCELLED = "booking_cancelled"
     BOOKING_STATUS_CHANGED = "booking_status_changed"
     ACCESS_CODE = "access_code"
+    LOGIN_CODE = "login_code"
+
+
+# These contain a secret code, and customers cannot do without them.
+CODE_KINDS = {EmailKind.ACCESS_CODE, EmailKind.LOGIN_CODE}
 
 
 class EmailStatus(StrEnum):
@@ -45,6 +50,7 @@ class Email(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[EmailKind] = mapped_column(text_enum(EmailKind, length=50))
+    # Empty when the email is not about one booking.
     booking_reference: Mapped[str] = mapped_column(String(20), index=True)
     recipient: Mapped[str] = mapped_column(String(254))
     subject: Mapped[str] = mapped_column(String(500))
