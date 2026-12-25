@@ -13,7 +13,8 @@ from app.modules.roles.schemas import Permissions
 from tests.admins.test_protection import all_endpoints
 from tests.helpers import ADMIN
 
-EVERYBODY = {"GET /me", "POST /me/password", "GET /settings"}
+LOG_OUT = "POST /me/logout"
+EVERYBODY = {"GET /me", LOG_OUT, "POST /me/password", "GET /settings"}
 ONLY_FULL_ACCESS = {
     "GET /admins",
     "POST /admins",
@@ -77,7 +78,7 @@ def allowed(client):
 
     def _allowed(headers):
         open_to_them = set()
-        for endpoint in ALL:
+        for endpoint in sorted(ALL, key=lambda e: e == LOG_OUT):  # after it, nothing works
             method, path = endpoint.split()
             url = ADMIN + re.sub(r"\{\w+\}", "0", path)
             response = client.request(method, url, headers=headers)

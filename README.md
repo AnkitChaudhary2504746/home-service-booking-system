@@ -252,6 +252,7 @@ customer login, except the two steps to log in.
 |---|---|---|
 | POST | `/api/v1/auth/login` | Admins: log in |
 | GET | `/api/v1/admin/me` | Who am I, and what does my role allow? |
+| POST | `/api/v1/admin/me/logout` | Log out: the token stops working at once |
 | POST | `/api/v1/admin/me/password` | Change your own password |
 | GET, POST | `/api/v1/admin/admins` | List or add admins |
 | PATCH | `/api/v1/admin/admins/{id}` | Rename, change the role, activate, deactivate or set a new password |

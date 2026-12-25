@@ -69,6 +69,9 @@ grows or wants two-step login.
   password. The same command resets a forgotten password.
 - **One role:** every admin can do everything (replaced by ADR-0010). An admin cannot deactivate themselves, so at least
   one active admin always remains.
+- **Logging out** ends the token on the server too. A signed token cannot be taken back, so its
+  number is kept in `ended_admin_logins` until it would have expired. Only this one login ends;
+  a new password ends all of them.
 - **`SECRET_KEY`** signs the tokens. It lives in `.env`, and the app refuses to start without it.
   Changing it logs everyone out.
 

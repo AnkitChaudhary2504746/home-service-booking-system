@@ -7,7 +7,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from app.core.database import DbSession
 from app.core.schemas import CONFLICT, NOT_FOUND, ErrorResponse, Page, Pagination, PathId
-from app.modules.admins.dependencies import CurrentAdmin
+from app.modules.admins.dependencies import AdminLoginToken, CurrentAdmin
 from app.modules.admins.models import Admin
 from app.modules.admins.schemas import (
     AdminAccount,
@@ -44,6 +44,12 @@ def log_in(form: Annotated[OAuth2PasswordRequestForm, Depends()], admins: Admins
 def get_me(admin: CurrentAdmin) -> Admin:
     """Who am I, and what does my role allow?"""
     return admin
+
+
+@own_router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def log_out(token: AdminLoginToken, admins: Admins) -> None:
+    """The token stops working at once. Logins on other devices stay."""
+    admins.log_out(token)
 
 
 @own_router.post("/password", response_model=AdminToken, responses=WRONG_PASSWORD)

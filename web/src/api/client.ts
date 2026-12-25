@@ -46,3 +46,13 @@ export async function api<Result>(
   if (response.status === 401 && token) session.end(token);
   throw toApiError(response.status, data);
 }
+
+/** Ends the login on the server, and in this browser even if the server does not answer. */
+export async function logOut(): Promise<void> {
+  try {
+    await api<void>("POST", "/admin/me/logout", { signal: AbortSignal.timeout(5000) });
+  } catch {
+    // The token ends by itself after a few hours.
+  }
+  session.forget();
+}

@@ -3,10 +3,10 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.core.config import Settings, get_settings
-from app.modules.admins.models import Admin
+from app.modules.admins.models import Admin, EndedLogin
 from app.modules.admins.security import TokenData, create_token
 from tests.helpers import ADMIN, ADMIN_EMAIL, ADMIN_PASSWORD
 
@@ -75,7 +75,7 @@ def test_a_correct_login_resets_the_count(log_in):
 def test_forged_and_expired_tokens_are_refused(admin, me):
     in_an_hour = datetime.now(UTC) + timedelta(hours=1)
     data = TokenData(admin_id=admin.id, token_version=admin.token_version)
-    claims = {"sub": str(admin.id), "ver": 1, "exp": in_an_hour}
+    claims = {"sub": str(admin.id), "ver": 1, "jti": "test", "exp": in_an_hour}
     key = get_settings().secret_key.get_secret_value()
 
     assert me(create_token(data, in_an_hour)) == 200
@@ -103,3 +103,25 @@ def test_app_does_not_start_without_a_proper_secret_key(monkeypatch, key):
 
     with pytest.raises(ValidationError, match="secret_key"):
         Settings(_env_file=None, database_url="unused", **values)
+
+
+def test_logging_out_ends_only_this_login(visitor, log_in, me):
+    laptop, phone = log_in()["access_token"], log_in()["access_token"]
+    log_out = lambda: visitor.post(  # noqa: E731
+        f"{ADMIN}/me/logout", headers={"Authorization": f"Bearer {laptop}"}
+    )
+    assert (me(laptop), me(phone)) == (200, 200)
+
+    assert log_out().status_code == 204
+
+    assert (me(laptop), me(phone)) == (401, 200)
+    assert log_out().status_code == 401
+    assert me(log_in()["access_token"]) == 200
+
+
+def test_ended_logins_are_forgotten_once_they_have_expired(visitor, db, log_in):
+    db.add(EndedLogin(token_id="old", forget_after=datetime.now(UTC) - timedelta(seconds=1)))
+    db.commit()
+    token = log_in()["access_token"]
+    visitor.post(f"{ADMIN}/me/logout", headers={"Authorization": f"Bearer {token}"})
+    assert "old" not in db.scalars(select(EndedLogin.token_id)).all()

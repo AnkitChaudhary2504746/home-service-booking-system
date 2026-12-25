@@ -32,4 +32,14 @@ class Admin(TimestampMixin, Base):
     role: Mapped[Role] = relationship(lazy="selectin")
 
 
+class EndedLogin(Base):
+    """A token whose owner logged out before it expired. It must never work again."""
+
+    __tablename__ = "ended_admin_logins"
+
+    token_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # By then the token has expired anyway, so the row can go.
+    forget_after: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 Index(UNIQUE_ADMIN_EMAIL_INDEX, func.lower(Admin.email), unique=True)

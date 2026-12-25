@@ -1,11 +1,13 @@
 """Database queries for admins. No business rules here."""
 
 from collections.abc import Sequence
+from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.modules.admins.models import Admin
+from app.modules.admins.models import Admin, EndedLogin
 
 
 class AdminRepository:
@@ -28,6 +30,18 @@ class AdminRepository:
             .where(func.lower(Admin.email) == email.lower())
             .with_for_update()
             .execution_options(populate_existing=True)
+        )
+
+    def has_ended(self, token_id: str) -> bool:
+        return self._db.get(EndedLogin, token_id) is not None
+
+    def end_login(self, token_id: str, *, forget_after: datetime, now: datetime) -> None:
+        """Logging out twice is no mistake. Rows that are no longer needed are removed here."""
+        self._db.execute(delete(EndedLogin).where(EndedLogin.forget_after < now))
+        self._db.execute(
+            insert(EndedLogin)
+            .values(token_id=token_id, forget_after=forget_after)
+            .on_conflict_do_nothing()
         )
 
     def list(self, *, limit: int, offset: int) -> tuple[Sequence[Admin], int]:

@@ -21,7 +21,10 @@ oauth2_scheme = OAuth2PasswordBearer(
 )
 
 
-def require_admin(db: DbSession, token: Annotated[str | None, Depends(oauth2_scheme)]) -> Admin:
+AdminLoginToken = Annotated[str | None, Depends(oauth2_scheme)]
+
+
+def require_admin(db: DbSession, token: AdminLoginToken) -> Admin:
     return AdminService(db).authenticate(token)
 
 

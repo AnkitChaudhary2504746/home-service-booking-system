@@ -1,6 +1,7 @@
 """Password hashing and login tokens. Plain Python: no database and no HTTP."""
 
-from dataclasses import dataclass
+import secrets
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import jwt
@@ -20,6 +21,8 @@ _UNUSED_HASH = _hasher.hash("nobody has this password")
 class TokenData:
     admin_id: int
     token_version: int
+    # Different for every login, so that one can be ended without the others.
+    token_id: str = field(default_factory=lambda: secrets.token_urlsafe(16))
 
 
 def hash_password(password: str) -> str:
@@ -40,7 +43,12 @@ def check_password(password: str, password_hash: str | None) -> bool:
 
 def create_token(data: TokenData, expires_at: datetime) -> str:
     return jwt.encode(
-        {"sub": str(data.admin_id), "ver": data.token_version, "exp": expires_at},
+        {
+            "sub": str(data.admin_id),
+            "ver": data.token_version,
+            "jti": data.token_id,
+            "exp": expires_at,
+        },
         get_settings().secret_key.get_secret_value(),
         algorithm=ALGORITHM,
     )
@@ -53,8 +61,10 @@ def read_token(token: str) -> TokenData | None:
             token,
             get_settings().secret_key.get_secret_value(),
             algorithms=[ALGORITHM],
-            options={"require": ["sub", "ver", "exp"]},
+            options={"require": ["sub", "ver", "jti", "exp"]},
         )
-        return TokenData(admin_id=int(claims["sub"]), token_version=int(claims["ver"]))
+        return TokenData(
+            admin_id=int(claims["sub"]), token_version=int(claims["ver"]), token_id=claims["jti"]
+        )
     except (jwt.InvalidTokenError, TypeError, ValueError):
         return None

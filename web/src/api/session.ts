@@ -38,7 +38,8 @@ export const session = {
     ended = true;
     change(null);
   },
-  logOut(): void {
+  /** Forgets the login in this browser. `logOut` in client.ts also ends it on the server. */
+  forget(): void {
     ended = false;
     change(null);
   },

@@ -73,9 +73,21 @@ class AdminService:
         """Who sent this request? Checked on every admin request."""
         data = read_token(token) if token else None
         admin = self._admins.get(data.admin_id) if data else None
-        if admin is None or not admin.is_active or admin.token_version != data.token_version:
+        if (
+            admin is None
+            or not admin.is_active
+            or admin.token_version != data.token_version
+            or self._admins.has_ended(data.token_id)
+        ):
             raise NotAuthenticatedError("Please log in")
         return admin
+
+    def log_out(self, token: str) -> None:
+        """End this one login at once, also if somebody copied its token."""
+        if data := read_token(token):
+            now = datetime.now(UTC)
+            self._admins.end_login(data.token_id, forget_after=now + TOKEN_VALID_FOR, now=now)
+            self._db.commit()
 
     def change_own_password(self, admin_id: int, data: PasswordChange) -> AdminToken:
         """Ends every other session. The new token keeps the current one going."""

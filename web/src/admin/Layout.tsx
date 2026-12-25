@@ -2,8 +2,8 @@ import { LogOut, Menu, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { allows } from "../api/access";
+import { logOut } from "../api/client";
 import { useGet } from "../api/hooks";
-import { session } from "../api/session";
 import type { Admin, BusinessSettings } from "../api/types";
 import { Dialog } from "../ui/Dialog";
 import { Avatar, Loaded } from "../ui/parts";
@@ -142,7 +142,7 @@ function Navigation({
             </span>
           </>
         )}
-        <button type="button" className="icon-button" onClick={session.logOut} title="Log out">
+        <button type="button" className="icon-button" onClick={() => void logOut()} title="Log out">
           <LogOut aria-hidden />
           <span className="visually-hidden">Log out</span>
         </button>
