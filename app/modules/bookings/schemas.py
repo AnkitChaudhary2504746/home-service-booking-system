@@ -110,8 +110,13 @@ class BookingFacts(BaseModel):
 
 
 class BookingConfirmation(BookingFacts):
-    """What customers see. The provider and the history, with its internal notes, stay out."""
+    """What customers see.
 
+    Of the provider only the name, never the contact details. The history stays out, because it
+    contains internal notes.
+    """
+
+    provider_name: str | None = Field(description="Who comes. Null while nobody can.")
     can_change: bool = Field(description="May the customer still move or cancel it?")
     can_move: bool = Field(description="False if nobody does this service any more")
 

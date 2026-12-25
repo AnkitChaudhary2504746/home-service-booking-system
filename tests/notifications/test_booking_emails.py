@@ -29,7 +29,7 @@ def test_confirmation_contains_the_booking_details(book, emails):
     assert email["status"] == "queued"
     assert booking["reference"] in email["subject"]
     date = f"Monday, {MONDAY.day} {MONDAY:%B %Y}"
-    for detail in (booking["reference"], "Tap repair", date, "10:00 AM", "12 Example Street"):
+    for detail in (booking["reference"], "Tap repair", date, "10:00 AM", "Test Provider"):
         assert detail in email["body"]
     assert "{" not in email["subject"] + email["body"]
 
@@ -38,7 +38,7 @@ def test_each_change_sends_its_own_email(book, act, emails):
     booking = book()
     act(booking, "reschedule", {"starts_at": f"{TUESDAY}T09:00", "note": "internal note"})
     act(booking, "status", {"status": "in_progress"})
-    act(booking, "status", {"status": "assigned"})
+    act(booking, "status", {"status": "confirmed"})
     act(booking, "status", {"status": "cancelled"})
 
     sent = emails()
@@ -66,19 +66,23 @@ def test_refused_bookings_and_changes_send_nothing(client, book, booking_form, a
     assert len(emails()) == 1
 
 
-def test_new_provider_is_only_news_when_the_status_changes(
+def test_the_customer_is_told_when_somebody_else_comes(
     book, act, emails, create_provider, service, set_hours
 ):
-    second = create_provider(email="second@example.com", service_ids=[service["id"]])
+    second = create_provider(
+        name="Second Provider", email="second@example.com", service_ids=[service["id"]]
+    )
     set_hours(second, period("monday", "09:00", "13:00"))
     booking = book()
 
     act(booking, "assign", {"provider_id": second["id"]})
-    assert len(emails()) == 1
+    act(booking, "assign", {"provider_id": second["id"]})  # the same one again is no news
 
-    act(booking, "status", {"status": "pending"})
-    act(booking, "assign", {"provider_id": second["id"]})
-    assert [e["kind"] for e in emails()][1:] == ["booking_status_changed"] * 2
+    _, changed = emails()
+    assert changed["kind"] == "booking_provider_changed"
+    assert "Second Provider comes" in changed["subject"]
+    assert "10:00 AM" in changed["body"]
+    assert "second@example.com" not in changed["body"]
 
 
 def test_customer_text_cannot_break_the_email(book, emails):
@@ -132,7 +136,7 @@ def test_broken_templates_are_refused(client, kind, change):
 def test_templates_list_their_placeholders(client):
     templates = {t["kind"]: t for t in client.get(f"{ADMIN}/email-templates").json()}
 
-    assert len(templates) == 8
+    assert len(templates) == 9
     assert "code" in templates["access_code"]["placeholders"]
     assert "code" not in templates["booking_created"]["placeholders"]
 

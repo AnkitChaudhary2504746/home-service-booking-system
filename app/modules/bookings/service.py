@@ -65,7 +65,11 @@ NEXT_STATUSES = {
         BookingStatus.IN_PROGRESS,
         BookingStatus.CANCELLED,
     },
-    BookingStatus.IN_PROGRESS: {BookingStatus.ASSIGNED, BookingStatus.COMPLETED},
+    BookingStatus.IN_PROGRESS: {
+        BookingStatus.CONFIRMED,
+        BookingStatus.ASSIGNED,
+        BookingStatus.COMPLETED,
+    },
     BookingStatus.COMPLETED: set(),
     BookingStatus.CANCELLED: set(),
 }
@@ -101,7 +105,8 @@ class BookingService:
         year = datetime.now(timezone).year
         booking = Booking(
             reference=f"BK-{year}-{self._bookings.next_number(year):05d}",
-            status=BookingStatus.ASSIGNED,
+            # The time and the provider are certain, so there is nothing left to wait for.
+            status=BookingStatus.CONFIRMED,
             customer=customer,
             service=service,
             provider=provider,
@@ -168,7 +173,7 @@ class BookingService:
         return self.describe_for_customer(self.change_status(reference, change, by_customer=True))
 
     def assign_provider(self, reference: str, data: BookingAssign) -> BookingDetail:
-        """Give the booking to a provider chosen by the admin."""
+        """Give the booking to a provider chosen by the admin. Its status stays the same."""
         booking = self.lock_booking(reference)
         self._require_open(booking)
         provider = self._providers.lock_provider(data.provider_id)
@@ -180,16 +185,11 @@ class BookingService:
         ):
             raise ConflictError("This provider is not free at the time of the booking")
 
-        status_changes = booking.status != BookingStatus.ASSIGNED
-        asked = booking.customer_asked
+        previous, asked = booking.provider, booking.customer_asked
         booking.provider = provider
-        booking.status = BookingStatus.ASSIGNED
         self._record(booking, BookingAction.PROVIDER_CHANGED, data.note)
-        # Customers are not told who is coming, so a new provider alone is not news to them.
-        if asked:
-            self._notify(booking, EmailKind.BOOKING_TIME_STAYS)
-        elif status_changes:
-            self._notify_status(booking)
+        if provider is not previous:
+            self._notify_new_provider(booking, asked)
         self._commit()
         return self._describe(booking)
 
@@ -217,8 +217,7 @@ class BookingService:
             outcome = HandoverOutcome.GIVEN
             booking.provider = replacement
             self._record(booking, BookingAction.PROVIDER_CHANGED, note)
-            if asked:
-                self._notify(booking, EmailKind.BOOKING_TIME_STAYS)
+            self._notify_new_provider(booking, asked)
         elif not self._availability.can_be_done(booking.service_id):
             outcome = HandoverOutcome.NOBODY
         elif asked:  # Once is enough, however often an admin tries again.
@@ -351,7 +350,12 @@ class BookingService:
             not booking.needs_new_time or self._availability.can_be_done(booking.service.id)
         )
         return in_timezone(
-            BookingConfirmation(**facts, can_change=can_change, can_move=can_move),
+            BookingConfirmation(
+                **facts,
+                provider_name=None if booking.needs_new_time else booking.provider.name,
+                can_change=can_change,
+                can_move=can_move,
+            ),
             self._business.get_timezone(),
         )
 
@@ -456,6 +460,14 @@ class BookingService:
             EmailKind.BOOKING_CANCELLED if cancelled else EmailKind.BOOKING_STATUS_CHANGED,
         )
 
+    def _notify_new_provider(self, booking: Booking, asked: bool) -> None:
+        """The customer knows a name, so nobody else may stand at the door without a word."""
+        self._notify(
+            booking,
+            # They were asked for a new time, so the time is the bigger news.
+            EmailKind.BOOKING_TIME_STAYS if asked else EmailKind.BOOKING_PROVIDER_CHANGED,
+        )
+
     def _notify(self, booking: Booking, kind: EmailKind) -> bool:
         """Put an email in the outbox. It is saved, or undone, together with the booking.
 
@@ -473,6 +485,7 @@ class BookingService:
                     "customer_name": booking.contact_name,
                     "booking_id": booking.reference,
                     "service": booking.service.name,
+                    "provider": booking.provider.name,
                     "date": f"{starts_at:%A}, {starts_at.day} {starts_at:%B %Y}",
                     "time": f"{starts_at:%I:%M %p}".lstrip("0"),
                     "address": booking.address,

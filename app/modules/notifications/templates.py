@@ -10,6 +10,7 @@ _BOOKING_PLACEHOLDERS = (
     "customer_name",
     "booking_id",
     "service",
+    "provider",
     "date",
     "time",
     "address",
@@ -26,6 +27,7 @@ PLACEHOLDERS: dict[EmailKind, tuple[str, ...]] = {
     EmailKind.BOOKING_STATUS_CHANGED: _BOOKING_PLACEHOLDERS,
     EmailKind.BOOKING_NEW_TIME_NEEDED: _BOOKING_PLACEHOLDERS,
     EmailKind.BOOKING_TIME_STAYS: _BOOKING_PLACEHOLDERS,
+    EmailKind.BOOKING_PROVIDER_CHANGED: _BOOKING_PLACEHOLDERS,
     EmailKind.ACCESS_CODE: ("company", "customer_name", "booking_id", "code", "valid_minutes"),
     EmailKind.LOGIN_CODE: ("company", "code", "valid_minutes"),
 }

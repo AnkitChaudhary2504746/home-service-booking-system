@@ -1422,7 +1422,10 @@ export interface components {
         };
         /**
          * BookingConfirmation
-         * @description What customers see. The provider and the history, with its internal notes, stay out.
+         * @description What customers see.
+         *
+         *     Of the provider only the name, never the contact details. The history stays out, because it
+         *     contains internal notes.
          */
         BookingConfirmation: {
             /** Reference */
@@ -1454,6 +1457,11 @@ export interface components {
              * @description The provider cannot come. Move the booking or change its provider.
              */
             needs_new_time: boolean;
+            /**
+             * Provider Name
+             * @description Who comes. Null while nobody can.
+             */
+            provider_name: string | null;
             /**
              * Can Change
              * @description May the customer still move or cancel it?
@@ -1885,7 +1893,7 @@ export interface components {
          * EmailKind
          * @enum {string}
          */
-        EmailKind: "booking_created" | "booking_rescheduled" | "booking_cancelled" | "booking_status_changed" | "booking_new_time_needed" | "booking_time_stays" | "access_code" | "login_code";
+        EmailKind: "booking_created" | "booking_rescheduled" | "booking_cancelled" | "booking_status_changed" | "booking_new_time_needed" | "booking_time_stays" | "booking_provider_changed" | "access_code" | "login_code";
         /**
          * EmailStatus
          * @enum {string}

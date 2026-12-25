@@ -77,6 +77,7 @@ function Editor({ template }: { template: EmailTemplate }) {
     customer_name: "Asha Patel",
     booking_id: `BK-${tomorrow.slice(0, 4)}-00125`,
     service: "Tap repair",
+    provider: "Ravi Kumar",
     // Written the way the server writes it: "Friday, 25 December 2026".
     date: `${longDay(tomorrow).replace(" ", ", ")} ${tomorrow.slice(0, 4)}`,
     time: "10:00 AM",

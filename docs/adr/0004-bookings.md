@@ -16,7 +16,8 @@ Rules already approved by the project owner:
   ADR-0009. Booking still needs none.)
 - Among free providers, choose the one with the fewest bookings that day.
 - If nobody is free, refuse the booking and suggest other times.
-- A booking starts as `assigned`. It can be moved or cancelled only before the job starts.
+- A booking starts as `confirmed` (`assigned` until ADR-0012). It can be moved or cancelled only
+  before the job starts.
 
 ## Decision
 
@@ -96,7 +97,7 @@ forgotten in new code, and a constraint alone cannot pick the next free provider
 | `pending` | `confirmed`, `assigned`, `cancelled` |
 | `confirmed` | `pending`, `assigned`, `in_progress`, `cancelled` |
 | `assigned` | `pending`, `confirmed`, `in_progress`, `cancelled` |
-| `in_progress` | `assigned` (undo a mistake), `completed` |
+| `in_progress` | `confirmed`, `assigned` (undo a mistake), `completed` |
 | `completed`, `cancelled` | nothing |
 
 Every booking that is not cancelled has a provider and keeps its time slot.

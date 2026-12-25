@@ -15,7 +15,8 @@ Time off, shorter weekly hours, a service taken away and a deactivation also tak
 they leave behind, one by one:
 
 1. **Somebody else is free at the same time:** they get the job. The one with the fewest jobs that
-   day goes first, as for new bookings. The customer keeps the time and gets no email.
+   day goes first, as for new bookings. The customer keeps the time and gets an
+   email with the new name (ADR-0012).
 2. **Nobody is free:** the booking is marked "needs a new time" and the customer gets an email. On
    the booking page they choose a new time or cancel, even if it is normally too late for changes.
 3. **Nobody does this service at all:** the customer is not asked, because there is no time to

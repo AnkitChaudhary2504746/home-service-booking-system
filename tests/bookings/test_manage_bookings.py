@@ -40,13 +40,15 @@ def act(client):
 def test_normal_life_of_a_booking_is_recorded(book, act):
     booking = book()
 
-    act(booking, "status", {"status": "confirmed", "note": "Called the customer"})
+    act(booking, "status", {"status": "pending", "note": "Called the customer"})
+    act(booking, "status", {"status": "confirmed"})
     act(booking, "status", {"status": "in_progress"})
     detail = act(booking, "status", {"status": "completed"})
 
     assert detail["status"] == "completed"
     assert [e["status"] for e in detail["history"]] == [
-        "assigned",
+        "confirmed",
+        "pending",
         "confirmed",
         "in_progress",
         "completed",
@@ -58,11 +60,11 @@ def test_normal_life_of_a_booking_is_recorded(book, act):
     ("path", "refused"),
     [
         ([], "completed"),
-        ([], "assigned"),
+        ([], "confirmed"),
         (["pending"], "in_progress"),
         (["in_progress"], "cancelled"),
-        (["in_progress", "completed"], "assigned"),
-        (["cancelled"], "assigned"),
+        (["in_progress", "completed"], "confirmed"),
+        (["cancelled"], "confirmed"),
     ],
 )
 def test_impossible_status_changes_are_refused(book, act, path, refused):
@@ -174,7 +176,7 @@ def test_admin_can_choose_another_free_provider(book, act, second_provider):
     detail = act(booking, "assign", {"provider_id": second_provider["id"]})
 
     assert detail["provider"]["id"] == second_provider["id"]
-    assert detail["status"] == "assigned"
+    assert detail["status"] == "pending"  # another provider does not confirm anything
     assert detail["history"][-1]["action"] == "provider_changed"
 
 
@@ -214,7 +216,7 @@ def test_deactivated_provider_keeps_bookings_but_gets_no_new_ones(client, book, 
 def test_list_filters(client, book, act, provider, service):
     monday = book(starts_at=f"{MONDAY}T09:00")
     tuesday = book(starts_at=f"{TUESDAY}T09:00", name="Another Person")
-    act(tuesday, "status", {"status": "confirmed"})
+    act(tuesday, "status", {"status": "pending"})
 
     def listed(**params):
         response = client.get(URL, params=params)
@@ -224,7 +226,7 @@ def test_list_filters(client, book, act, provider, service):
     both = [monday["reference"], tuesday["reference"]]
     assert listed() == both
     assert listed(provider_id=provider["id"], service_id=service["id"]) == both
-    assert listed(status="confirmed") == [tuesday["reference"]]
+    assert listed(status="pending") == [tuesday["reference"]]
     assert listed(date_from=MONDAY, date_to=MONDAY) == [monday["reference"]]
     assert listed(date_from=MONDAY + timedelta(days=1)) == [tuesday["reference"]]
     assert listed(search="another") == [tuesday["reference"]]

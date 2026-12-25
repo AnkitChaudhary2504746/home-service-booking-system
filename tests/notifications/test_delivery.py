@@ -77,7 +77,7 @@ def test_booking_survives_a_broken_mail_server(client, db, booking):
     NotificationService(db).deliver_next(broken_sender)
 
     detail = client.get(f"{ADMIN}/bookings/{booking['reference']}").json()
-    assert detail["status"] == "assigned"
+    assert detail["status"] == "confirmed"
 
 
 def smtp_settings(**overrides) -> Settings:

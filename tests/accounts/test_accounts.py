@@ -277,7 +277,7 @@ def test_somebody_elses_booking_looks_like_it_does_not_exist(
     [unchanged] = client.get(f"{ADMIN}/bookings", params={"search": theirs["reference"]}).json()[
         "items"
     ]
-    assert unchanged["status"] == "assigned"
+    assert unchanged["status"] == "confirmed"
 
 
 def test_a_login_does_not_open_the_admin_side(visitor, log_in):

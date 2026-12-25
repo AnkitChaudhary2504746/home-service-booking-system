@@ -94,7 +94,8 @@ reliability with the database we already run. An occasional duplicate is better 
 - **Only hashes** of codes and tokens are stored. The email itself contains the code, so its text
   is erased once it is sent by SMTP.
 - **How late a customer may change a booking** is a business setting. Admins are not limited by it.
-- Admin notes, and the provider's identity, are never shown to customers.
+- Admin notes are never shown to customers. The same was true for the provider's identity, until
+  ADR-0012 allowed the name, but not the contact details.
 
 ## Consequences
 

@@ -6,6 +6,7 @@ from html import escape
 import streamlit as st
 
 from customer_site import api, session, theme
+from customer_site.booking_details import status_label, who_comes
 from customer_site.form_fields import HINTS, forget, read, sentence, show_field_error, text_field
 from customer_site.formatting import clock, day_and_time, duration, long_day, money, plain
 from customer_site.live import refresh_when_changed
@@ -223,7 +224,7 @@ def _show_confirmation(
     booked: api.Booking, email: str, business: api.Business, pages: Pages
 ) -> None:
     theme.hero(
-        "Your visit is booked.", f"We sent the details to {email}. Keep your Booking ID safe."
+        "Your visit is confirmed.", f"We sent the details to {email}. Keep your Booking ID safe."
     )
     is_logged_in = session.current() is not None
     with st.container(width=560):
@@ -232,7 +233,9 @@ def _show_confirmation(
                 "Booking ID",
                 f"{long_day(booked.starts_at)} at {clock(booked.starts_at)}",
                 {
+                    "Status": status_label(booked),
                     "Service": booked.service.name,
+                    **who_comes(booked),
                     "Takes about": duration(booked.ends_at - booked.starts_at),
                     "Address": booked.address,
                 },

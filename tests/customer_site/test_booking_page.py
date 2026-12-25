@@ -37,7 +37,7 @@ def test_book_a_visit(page, client):
     assert booking["reference"] in text(page)
     assert booking["starts_at"].startswith(f"{MONDAY}T09:30")
     assert booking["customer"]["email"] == EMAIL
-    assert "Your visit is booked." in text(page)
+    assert "Your visit is confirmed." in text(page)
 
 
 def test_the_form_is_empty_for_the_next_person(page, client):
@@ -91,7 +91,7 @@ def test_a_time_that_was_just_taken_offers_others(page, client, booking_form):
     first.click().run()
     assert "Somebody just took this time" not in text(page)
     click(page, "Book this visit")
-    assert "Your visit is booked." in text(page)
+    assert "Your visit is confirmed." in text(page)
     assert len(bookings(client)) == 2
 
 
@@ -120,7 +120,8 @@ def test_open_a_booking_with_the_emailed_code(my_booking, client):
     assert booking["reference"] in shown
     assert "The tap is leaking." in shown
     assert "Confirmed" in shown
-    assert "Test Provider" not in shown
+    assert "Test Provider" in shown
+    assert "provider@example.com" not in shown  # the name is enough
 
 
 def test_a_wrong_code_opens_nothing(code_page, client):

@@ -206,7 +206,7 @@ function Attention({ today, now }: { today: string; now: string }) {
     `${count(unserved ?? 0, "booking")} ${unserved === 1 ? "needs" : "need"} a new time, because the provider cannot come`,
   );
   const waiting = pending.data?.total;
-  add("pending", "/bookings?status=pending", waiting, `${count(waiting ?? 0, "booking")} waiting to be accepted`);
+  add("pending", "/bookings?status=pending", waiting, `${count(waiting ?? 0, "booking")} waiting for you to confirm`);
   const late = todays.data?.items.filter(
     ({ status, starts_at }) => isOpen(status) && starts_at.slice(0, 16) < now,
   ).length;

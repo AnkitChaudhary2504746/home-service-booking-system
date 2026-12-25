@@ -34,16 +34,19 @@ def test_booking_is_created_with_id_provider_and_history(client, book, service, 
     booking = book()
 
     assert re.fullmatch(r"BK-\d{4}-\d{5}", booking["reference"])
-    assert booking["status"] == "assigned"
+    assert booking["status"] == "confirmed"
     assert booking["starts_at"] == f"{MONDAY}T10:00:00+05:30"
     assert booking["ends_at"] == f"{MONDAY}T11:00:00+05:30"
     assert booking["price"] == service["price"]
-    assert "provider" not in booking  # customers do not see who is coming, or their contacts
+    # Customers see who is coming, but not how to reach them.
+    assert booking["provider_name"] == "Test Provider"
+    assert "provider" not in booking
+    assert "provider@example.com" not in str(booking)
 
     detail = admin_view(client, booking)
     assert detail["provider"] == {"id": provider["id"], "name": provider["name"]}
     assert detail["customer"]["email"] == "customer@example.com"
-    assert [(e["action"], e["status"]) for e in detail["history"]] == [("created", "assigned")]
+    assert [(e["action"], e["status"]) for e in detail["history"]] == [("created", "confirmed")]
 
 
 def test_booking_ids_count_up(book):

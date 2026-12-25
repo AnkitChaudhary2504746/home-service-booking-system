@@ -21,6 +21,7 @@ Design decisions:
 - [ADR-0009: Customer accounts](docs/adr/0009-customer-accounts.md)
 - [ADR-0010: Roles for the admin side](docs/adr/0010-roles.md)
 - [ADR-0011: Jobs of a provider who cannot come](docs/adr/0011-providers-who-cannot-come.md)
+- [ADR-0012: Bookings are confirmed at once, and customers see who comes](docs/adr/0012-confirmed-at-once.md)
 
 ## Structure
 
@@ -159,12 +160,23 @@ view, or can manage. A change counts at once.
 - **Admin** can do everything, and only admins see the Team page. This role cannot be changed.
 - **HR** is a starting point: change it, delete it, or add your own roles.
 
+### From booking to visit
+
+| Status | What it means | Next step |
+|---|---|---|
+| Confirmed | A customer booked. The time is reserved, and a provider is chosen. | Click **Start job** on the day of the visit |
+| In progress | The provider is there. | Click **Complete job** |
+| Completed, Cancelled | It is over. | |
+
+Customers see the same status and the name of the provider. If you choose another provider, they get
+an email. **Pending** is optional: set it by hand if you want to call the customer first.
+
 ### When a provider cannot come
 
 Add time off on the provider's page, shorten their weekly hours, take a service away from them, or
 deactivate them. If that leaves jobs behind, you first see what happens:
 
-1. A provider who is free at the same time gets the job. Nothing changes for the customer.
+1. A provider who is free at the same time gets the job. The customer gets an email with the name.
 2. If nobody is free, the customer gets an email and chooses a new time on the booking page.
 3. If no other provider does this service at all, the customer is not asked, because there is no time
    to choose from. Add the service to somebody, or cancel the booking.
@@ -313,7 +325,7 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/services` | Customers: list active services |
 | GET | `/api/v1/services/{id}` | Customers: view one active service |
 | GET | `/api/v1/services/{id}/available-slots` | Customers: free times on one day |
-| POST | `/api/v1/bookings` | Customers: submit the booking form |
+| POST | `/api/v1/bookings` | Customers: submit the booking form; confirmed at once |
 | POST | `/api/v1/bookings/{booking_id}/access-code` | Customers: get a code by email |
 | POST | `/api/v1/bookings/{booking_id}/access-token` | Customers: swap the code for an access token |
 | GET | `/api/v1/bookings/{booking_id}` | Customers: view their booking (token needed) |

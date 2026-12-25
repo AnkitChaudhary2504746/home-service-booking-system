@@ -82,13 +82,14 @@ def _section(
 
 def _card(booking: api.Booking, currency: str) -> None:
     start = booking.starts_at
+    provider = f" with {booking.provider_name}" if booking_details.who_comes(booking) else ""
     css = "needs-new-time" if booking.needs_new_time else escape(booking.status)
     with st.container(key=f"card-booking-{booking.reference}"):
         st.html(
             f'<div class="visit"><div class="date"><span>{start:%b}</span><strong>{start.day}'
             f"</strong><span>{start:%Y}</span></div>"
             f'<div class="card"><span class="name">{escape(booking.service.name)}</span>'
-            f'<span class="about">{long_day(start)}, {clock(start)}</span>'
+            f'<span class="about">{long_day(start)}, {clock(start)}{escape(provider)}</span>'
             f'<span class="facts"><span class="status {css}">'
             f"{escape(booking_details.status_label(booking))}</span>"
             f"<strong>{escape(money(booking.price, currency))}</strong></span></div></div>"

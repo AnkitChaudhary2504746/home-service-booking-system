@@ -16,6 +16,7 @@ class EmailKind(StrEnum):
     BOOKING_STATUS_CHANGED = "booking_status_changed"
     BOOKING_NEW_TIME_NEEDED = "booking_new_time_needed"
     BOOKING_TIME_STAYS = "booking_time_stays"
+    BOOKING_PROVIDER_CHANGED = "booking_provider_changed"
     ACCESS_CODE = "access_code"
     LOGIN_CODE = "login_code"
 

@@ -10,6 +10,7 @@ from tests.helpers import ADMIN, MONDAY, TUESDAY, period
 URL = f"{ADMIN}/bookings"
 ASKED = "booking_new_time_needed"
 ALL_CLEAR = "booking_time_stays"
+NEW_NAME = "booking_provider_changed"
 
 
 def kinds(emails):
@@ -59,8 +60,9 @@ def test_a_free_colleague_takes_over_at_the_same_time(
     assert after["starts_at"] == booking["starts_at"]
     assert after["needs_new_time"] is False
     assert after["history"][-1]["note"] == "Test Provider cannot come at this time"
-    # For the customer nothing changes, so they get no email about it.
-    assert [email["kind"] for email in emails()] == ["booking_created"]
+    # The time stays, but somebody else comes than the customer was told.
+    assert kinds(emails) == ["booking_created", NEW_NAME]
+    assert "Colleague" in emails()[-1]["body"]
 
 
 def test_if_nobody_is_free_the_customer_is_asked(client, book, take_monday_off, detail, emails):
@@ -132,12 +134,13 @@ def test_the_customer_can_move_it_even_shortly_before(client, db, book, take_mon
     take_monday_off()
     seen = client.get(url, headers=headers).json()
     assert (seen["can_change"], seen["needs_new_time"]) == (True, True)
-    assert "Test Provider" not in str(seen)
+    assert seen["provider_name"] is None  # they cannot come, so do not promise it
 
     new_time = {"starts_at": f"{TUESDAY}T10:00"}
     moved = client.post(f"{url}/reschedule", json=new_time, headers=headers)
     assert moved.status_code == 200, moved.text
     assert (moved.json()["can_change"], moved.json()["needs_new_time"]) == (False, False)
+    assert moved.json()["provider_name"] == "Test Provider"
 
 
 def test_trying_again_finds_a_new_colleague_and_asks_only_once(
@@ -336,7 +339,7 @@ def test_the_all_clear_is_only_for_those_who_were_asked(
     time_off = add_time_off(provider, f"{MONDAY}T00:00", f"{TUESDAY}T00:00")
     client.delete(f"{ADMIN}/providers/{provider['id']}/time-off/{time_off['id']}")
     client.patch(f"{ADMIN}/providers/{provider['id']}", json={"is_active": True})
-    assert kinds(emails) == ["booking_created"]
+    assert kinds(emails) == ["booking_created", NEW_NAME]
 
 
 @pytest.mark.parametrize("by_hand", [True, False])

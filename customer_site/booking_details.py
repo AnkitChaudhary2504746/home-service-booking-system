@@ -10,8 +10,9 @@ from customer_site.formatting import clock, day_and_time, duration, long_day, mo
 from customer_site.live import refresh_when_changed
 from customer_site.time_picker import choose_time, suggest
 
+# The same words as on the admin page, so that both sides talk about the same thing.
 STATUS = {
-    "pending": "Waiting for confirmation",
+    "pending": "Pending",
     "confirmed": "Confirmed",
     "assigned": "Confirmed",
     "in_progress": "In progress",
@@ -36,6 +37,13 @@ def status_label(booking: api.Booking) -> str:
     return STATUS.get(booking.status, booking.status)
 
 
+def who_comes(booking: api.Booking) -> dict[str, str]:
+    """A line for the job ticket, unless nobody comes."""
+    if booking.provider_name is None or booking.status == "cancelled":
+        return {}
+    return {"Provider": booking.provider_name}
+
+
 def show(reference: str, access: api.BookingAccess, business: api.Business) -> None:
     booking = access.get(reference)
     theme.hero(booking.service.name, f"{long_day(booking.starts_at)}, {clock(booking.starts_at)}")
@@ -48,6 +56,7 @@ def show(reference: str, access: api.BookingAccess, business: api.Business) -> N
                 "Service": booking.service.name,
                 "Date and time": f"{long_day(booking.starts_at)}, {clock(booking.starts_at)}",
                 "Takes about": duration(booking.ends_at - booking.starts_at),
+                **who_comes(booking),
                 "Address": booking.address,
                 "Problem": booking.issue_description,
             },

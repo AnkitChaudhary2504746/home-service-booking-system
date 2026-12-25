@@ -94,7 +94,7 @@ def test_nobody_books_at_a_price_they_have_not_seen(ready_page, client, change_s
     assert bookings(client) == []
 
     click(ready_page, "Book this visit")
-    assert "Your visit is booked." in text(ready_page)
+    assert "Your visit is confirmed." in text(ready_page)
     assert bookings(client)[0]["price"] == "999.00"
 
 
@@ -128,3 +128,43 @@ def test_the_admin_writes_the_headline_and_the_contact_details(page, client):
     assert "Pick a time." in shown
     assert 'href="tel:+919876500000"' in shown
     assert 'href="mailto:help@example.com"' in shown
+
+
+def test_both_sides_show_the_same_status_and_provider(
+    page, client, create_provider, service, set_hours
+):
+    book_visit(page)
+    [booking] = bookings(client)
+    assert (booking["status"], booking["provider"]["name"]) == ("confirmed", "Test Provider")
+    assert "Confirmed" in text(page)
+    assert "Test Provider" in text(page)
+    log_in(page, client)
+    assert "9:30 AM with Test Provider" in text(page)
+
+    # Somebody else takes the job: the customer's open page follows.
+    second = create_provider(
+        name="Second <Provider>", email="second@example.com", service_ids=[service["id"]]
+    )
+    set_hours(second, {"weekday": "monday", "start_time": "09:00", "end_time": "12:00"})
+    url = f"{ADMIN}/bookings/{booking['reference']}"
+    changed = client.post(f"{url}/assign", json={"provider_id": second["id"]}).json()
+    assert changed["status"] == "confirmed"
+    page.run()
+    assert "with Second &lt;Provider&gt;" in text(page)
+
+    client.post(f"{url}/status", json={"status": "in_progress"})
+    page.run()
+    assert "In progress" in text(page)
+
+    click(page, "Open BK-")
+    assert "Second &lt;Provider&gt;" in text(page)
+
+
+def test_a_cancelled_visit_has_no_provider(page, client):
+    book_visit(page)
+    [booking] = bookings(client)
+    url = f"{ADMIN}/bookings/{booking['reference']}/status"
+    client.post(url, json={"status": "cancelled"})
+    log_in(page, client)
+    assert "Cancelled" in text(page)
+    assert "Test Provider" not in text(page)

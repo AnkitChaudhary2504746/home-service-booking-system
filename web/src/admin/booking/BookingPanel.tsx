@@ -126,10 +126,10 @@ function Actions({
   const canStart = dayOf(starts_at) <= today;
   const early: BookingStatus[] = canStart ? [] : ["in_progress"];
   const others: Partial<Record<BookingStatus, BookingStatus[]>> = {
-    pending: ["confirmed"],
-    confirmed: ["pending", "assigned", ...early],
+    pending: [],
+    confirmed: ["pending", ...early],
     assigned: ["pending", "confirmed", ...early],
-    in_progress: ["assigned"],
+    in_progress: ["confirmed"],
   };
   return (
     <div className="panel-actions">
@@ -138,9 +138,9 @@ function Actions({
           look="main"
           busy={busy}
           icon={<CircleCheck aria-hidden />}
-          onClick={() => onStatus("assigned")}
+          onClick={() => onStatus("confirmed")}
         >
-          Accept booking
+          Confirm booking
         </Button>
       )}
       {canStart && (status === "confirmed" || status === "assigned") && (
@@ -176,23 +176,25 @@ function Actions({
           </Button>
         </>
       )}
-      <label className="other-status">
-        <span className="visually-hidden">Set another status</span>
-        <select
-          value=""
-          disabled={busy}
-          onChange={(event) => onStatus(event.target.value as BookingStatus)}
-        >
-          <option value="" disabled>
-            Other status
-          </option>
-          {others[status]?.map((next) => (
-            <option key={next} value={next}>
-              {status === "in_progress" ? "Not started yet (back to assigned)" : STATUS[next].label}
+      {others[status]?.length ? (
+        <label className="other-status">
+          <span className="visually-hidden">Set another status</span>
+          <select
+            value=""
+            disabled={busy}
+            onChange={(event) => onStatus(event.target.value as BookingStatus)}
+          >
+            <option value="" disabled>
+              Other status
             </option>
-          ))}
-        </select>
-      </label>
+            {others[status]?.map((next) => (
+              <option key={next} value={next}>
+                {status === "in_progress" ? "Not started yet (back to confirmed)" : STATUS[next].label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
     </div>
   );
 }

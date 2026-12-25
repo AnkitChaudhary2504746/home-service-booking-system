@@ -22,6 +22,7 @@ def test_the_customer_chooses_a_new_time(my_booking, client, send_provider_away)
 
     assert "New time needed" in text(my_booking)
     assert "we can't come at this time any more" in my_booking.warning[0].value
+    assert "Test Provider" not in text(my_booking)
 
     # The free times are open already.
     while short_day(TUESDAY) not in day_choice(my_booking).options:

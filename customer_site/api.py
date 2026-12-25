@@ -68,6 +68,7 @@ class Booking(BaseModel):
     address: str
     issue_description: str
     price: Decimal
+    provider_name: str | None  # empty while nobody can come
     can_change: bool
     can_move: bool  # false if nobody does this service any more
     needs_new_time: bool  # we cannot come at this time any more

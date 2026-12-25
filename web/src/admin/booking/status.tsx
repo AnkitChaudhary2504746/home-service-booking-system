@@ -10,7 +10,10 @@ export const STATUS: Record<BookingStatus, { label: string; tone: string }> = {
   cancelled: { label: "Cancelled", tone: "grey" },
 };
 
-export const STATUSES = Object.keys(STATUS) as BookingStatus[];
+/** Without "assigned": every booking has a provider from the start, so nothing sets it any more. */
+export const STATUSES = (Object.keys(STATUS) as BookingStatus[]).filter(
+  (status) => status !== "assigned",
+);
 
 export function StatusTag({ status }: { status: BookingStatus }) {
   return <Tag tone={STATUS[status].tone}>{STATUS[status].label}</Tag>;
