@@ -1,5 +1,6 @@
 import { Plus, Wrench } from "lucide-react";
 import { useState } from "react";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave, useSettings } from "../../api/hooks";
 import type { Category, Page, Service } from "../../api/types";
@@ -7,7 +8,7 @@ import { count, money } from "../../lib/format";
 import { durationLabel } from "../../lib/time";
 import { Dialog } from "../../ui/Dialog";
 import { ErrorNote, Field, fieldError, Form, Switch } from "../../ui/Form";
-import { Button, Empty, Loaded, PageHeader, Pager, SearchBox } from "../../ui/parts";
+import { ActiveTag, Button, Empty, Loaded, PageHeader, Pager, SearchBox } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
 import { useFilters } from "../panels";
 
@@ -19,6 +20,7 @@ export function ServicesPage() {
   const [editing, setEditing] = useState<Service | "new" | null>(null);
   const [showCategories, setShowCategories] = useState(false);
   const search = get("search");
+  const canChange = useCan()("services", "manage");
   const services = useGet<Page<Service>>(
     "/admin/services",
     { search, limit: SIZE, offset: page * SIZE },
@@ -36,10 +38,12 @@ export function ServicesPage() {
     <>
       <title>Services | Admin</title>
       <PageHeader title="Services">
-        <Button onClick={() => setShowCategories(true)}>Categories</Button>
-        <Button look="main" icon={<Plus aria-hidden />} onClick={() => setEditing("new")}>
-          Add service
-        </Button>
+        {canChange && <Button onClick={() => setShowCategories(true)}>Categories</Button>}
+        {canChange && (
+          <Button look="main" icon={<Plus aria-hidden />} onClick={() => setEditing("new")}>
+            Add service
+          </Button>
+        )}
       </PageHeader>
       <div className="filters">
         <SearchBox label="Name" value={search} onChange={(value) => setFilters({ search: value })} />
@@ -77,28 +81,36 @@ export function ServicesPage() {
                       {group.map((service) => (
                         <li key={service.id} className={service.is_active ? "" : "is-off"}>
                           <div className="service-text">
-                            <button
-                              type="button"
-                              className="row-button"
-                              onClick={() => setEditing(service)}
-                            >
-                              {service.name}
-                            </button>
+                            {canChange ? (
+                              <button
+                                type="button"
+                                className="row-button"
+                                onClick={() => setEditing(service)}
+                              >
+                                {service.name}
+                              </button>
+                            ) : (
+                              <strong>{service.name}</strong>
+                            )}
                             <p className="long-text">{service.description}</p>
                           </div>
                           <span className="service-facts">
                             <strong>{money(service.price, currency)}</strong>
                             <span>{durationLabel(service.duration_minutes)}</span>
                           </span>
-                          <Switch
-                            label={`Customers can book ${service.name}`}
-                            hideLabel
-                            checked={service.is_active}
-                            disabled={setActive.isPending}
-                            onChange={(is_active) =>
-                              setActive.mutate({ id: service.id, is_active })
-                            }
-                          />
+                          {canChange ? (
+                            <Switch
+                              label={`Customers can book ${service.name}`}
+                              hideLabel
+                              checked={service.is_active}
+                              disabled={setActive.isPending}
+                              onChange={(is_active) =>
+                                setActive.mutate({ id: service.id, is_active })
+                              }
+                            />
+                          ) : (
+                            <ActiveTag active={service.is_active} />
+                          )}
                         </li>
                       ))}
                     </ul>

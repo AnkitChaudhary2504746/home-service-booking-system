@@ -1,4 +1,5 @@
 import { ClipboardList, Plus } from "lucide-react";
+import { useCan } from "../../api/access";
 import { useGet, useSettings } from "../../api/hooks";
 import type { Booking, Page, Provider, Service } from "../../api/types";
 import { money } from "../../lib/format";
@@ -25,6 +26,7 @@ const TIMES = [
 
 export function BookingsPage() {
   const settings = useSettings();
+  const can = useCan();
   const today = dayOf(nowIn(settings.timezone));
   const { get, setFilters, page, setPage } = useFilters();
   const [, openBooking] = usePanel("booking");
@@ -51,17 +53,23 @@ export function BookingsPage() {
     },
     { keepPrevious: true, refetchInterval: 30_000 },
   );
-  const providers = useGet<Page<Provider>>("/admin/providers", { limit: 100 });
-  const services = useGet<Page<Service>>("/admin/services", { limit: 100 });
+  const providers = useGet<Page<Provider>>("/admin/providers", { limit: 100 }, {
+    enabled: can("providers"),
+  });
+  const services = useGet<Page<Service>>("/admin/services", { limit: 100 }, {
+    enabled: can("services"),
+  });
   const filtered = ["search", "status", "provider", "service"].some((name) => get(name));
 
   return (
     <>
       <title>Bookings | Admin</title>
       <PageHeader title="Bookings">
-        <Button look="main" icon={<Plus aria-hidden />} onClick={() => setCreating("1")}>
-          New booking
-        </Button>
+        {can("bookings", "manage") && (
+          <Button look="main" icon={<Plus aria-hidden />} onClick={() => setCreating("1")}>
+            New booking
+          </Button>
+        )}
       </PageHeader>
 
       <div className="filters">
@@ -102,30 +110,34 @@ export function BookingsPage() {
             </option>
           ))}
         </select>
-        <select
-          aria-label="Provider"
-          value={get("provider")}
-          onChange={(event) => setFilters({ provider: event.target.value })}
-        >
-          <option value="">Any provider</option>
-          {providers.data?.items.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Service"
-          value={get("service")}
-          onChange={(event) => setFilters({ service: event.target.value })}
-        >
-          <option value="">Any service</option>
-          {services.data?.items.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
+        {can("providers") && (
+          <select
+            aria-label="Provider"
+            value={get("provider")}
+            onChange={(event) => setFilters({ provider: event.target.value })}
+          >
+            <option value="">Any provider</option>
+            {providers.data?.items.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
+        {can("services") && (
+          <select
+            aria-label="Service"
+            value={get("service")}
+            onChange={(event) => setFilters({ service: event.target.value })}
+          >
+            <option value="">Any service</option>
+            {services.data?.items.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
         {filtered && (
           <Button
             look="quiet"

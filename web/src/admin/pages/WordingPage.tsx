@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { NavLink, useParams } from "react-router";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave, useSettings } from "../../api/hooks";
 import type { EmailKind, EmailTemplate } from "../../api/types";
@@ -48,6 +49,7 @@ export function WordingPage() {
 
 function Editor({ template }: { template: EmailTemplate }) {
   const { company_name, currency, timezone } = useSettings();
+  const canChange = useCan()("emails", "manage");
   const [subject, setSubject] = useState(template.subject);
   const [body, setBody] = useState(template.body);
   const [isActive, setIsActive] = useState(template.is_active);
@@ -112,7 +114,12 @@ function Editor({ template }: { template: EmailTemplate }) {
             <p className="muted">{EMAIL_KINDS[template.kind].when}</p>
           </div>
           {!ALWAYS_SENT.includes(template.kind) && (
-            <Switch label="Send this email" checked={isActive} onChange={setIsActive} />
+            <Switch
+              label="Send this email"
+              checked={isActive}
+              disabled={!canChange}
+              onChange={setIsActive}
+            />
           )}
         </div>
         <Field label="Subject" error={fieldError(save.error, "subject")}>
@@ -121,6 +128,7 @@ function Editor({ template }: { template: EmailTemplate }) {
               {...props}
               type="text"
               maxLength={200}
+              readOnly={!canChange}
               value={subject}
               onFocus={(event) => (lastField.current = event.target)}
               onChange={(event) => setSubject(event.target.value)}
@@ -136,47 +144,52 @@ function Editor({ template }: { template: EmailTemplate }) {
               }}
               rows={15}
               maxLength={5000}
+              readOnly={!canChange}
               value={body}
               onFocus={(event) => (lastField.current = event.target)}
               onChange={(event) => setBody(event.target.value)}
             />
           )}
         </Field>
-        <div className="placeholders" role="group" aria-label="Insert booking details">
-          <p className="field-note">Click to insert a detail that is different in every email:</p>
-          {template.placeholders.map((name) => (
-            <button key={name} type="button" onClick={() => insert(name)}>
-              {name.replaceAll("_", " ")}
-            </button>
-          ))}
-        </div>
+        {canChange && (
+          <div className="placeholders" role="group" aria-label="Insert booking details">
+            <p className="field-note">Click to insert a detail that is different in every email:</p>
+            {template.placeholders.map((name) => (
+              <button key={name} type="button" onClick={() => insert(name)}>
+                {name.replaceAll("_", " ")}
+              </button>
+            ))}
+          </div>
+        )}
         {unknown.length > 0 && (
           <p className="note note-error" role="alert">
             Not known here: {unknown.map((name) => `{${name}}`).join(", ")}. Use the buttons above.
           </p>
         )}
-        <div className="form-actions">
-          <Button
-            type="submit"
-            look="main"
-            busy={save.isPending}
-            disabled={!changed || unknown.length > 0}
-          >
-            Save wording
-          </Button>
-          {changed && (
+        {canChange && (
+          <div className="form-actions">
             <Button
-              onClick={() => {
-                setSubject(template.subject);
-                setBody(template.body);
-                setIsActive(template.is_active);
-                save.reset();
-              }}
+              type="submit"
+              look="main"
+              busy={save.isPending}
+              disabled={!changed || unknown.length > 0}
             >
-              Undo changes
+              Save wording
             </Button>
-          )}
-        </div>
+            {changed && (
+              <Button
+                onClick={() => {
+                  setSubject(template.subject);
+                  setBody(template.body);
+                  setIsActive(template.is_active);
+                  save.reset();
+                }}
+              >
+                Undo changes
+              </Button>
+            )}
+          </div>
+        )}
       </Form>
       <section className="preview" aria-label="Preview">
         <p className="muted">How it looks, with example details</p>

@@ -67,7 +67,7 @@ grows or wants two-step login.
   the same for an unknown email, a wrong password and a paused account.
 - **The first admin** is created with a command on the server, so there is never a default
   password. The same command resets a forgotten password.
-- **One role:** every admin can do everything. An admin cannot deactivate themselves, so at least
+- **One role:** every admin can do everything (replaced by ADR-0010). An admin cannot deactivate themselves, so at least
   one active admin always remains.
 - **`SECRET_KEY`** signs the tokens. It lives in `.env`, and the app refuses to start without it.
   Changing it logs everyone out.
@@ -77,7 +77,7 @@ grows or wants two-step login.
 - **Easier:** adding admin features safely.
 - **Harder:** someone who knows an admin's email can keep that login paused. The command on the
   server, and limits per visitor, are the answer to that.
-- **Revisit:** roles, two-step login, and recording which admin made a change to a booking.
+- **Revisit:** two-step login, and recording which admin made a change to a booking.
 
 ## Action items
 

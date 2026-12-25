@@ -1,6 +1,7 @@
 import { CalendarClock, CircleCheck, CirclePlay, CircleX, Mail, Phone, UserCog } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import { useGet, useSave, useSettings } from "../../api/hooks";
@@ -28,6 +29,7 @@ type Task = "move" | "assign" | "complete" | "cancel";
 export function BookingPanel({ reference, onClose }: Props) {
   const path = `/admin/bookings/${encodeURIComponent(reference)}`;
   const query = useGet<BookingDetail>(path);
+  const canChange = useCan()("bookings", "manage");
   const [task, setTask] = useState<Task | null>(null);
   const setStatus = useSave(
     (status: BookingStatus) => api<BookingDetail>("POST", `${path}/status`, { body: { status } }),
@@ -57,12 +59,14 @@ export function BookingPanel({ reference, onClose }: Props) {
       onClose={onClose}
       header={<TicketHead booking={booking} />}
       footer={
-        <Actions
-          booking={booking}
-          busy={setStatus.isPending}
-          onStatus={setStatus.mutate}
-          onTask={setTask}
-        />
+        canChange && (
+          <Actions
+            booking={booking}
+            busy={setStatus.isPending}
+            onStatus={setStatus.mutate}
+            onTask={setTask}
+          />
+        )
       }
     >
       <ErrorNote error={setStatus.error} />
@@ -183,12 +187,17 @@ function Actions({
 
 function Details({ booking }: { booking: BookingDetail }) {
   const { currency } = useSettings();
+  const can = useCan();
   return (
     <dl className="details">
       <div>
         <dt>Customer</dt>
         <dd>
-          <Link to={`/customers?customer=${booking.customer.id}`}>{booking.contact_name}</Link>
+          {can("customers") ? (
+            <Link to={`/customers?customer=${booking.customer.id}`}>{booking.contact_name}</Link>
+          ) : (
+            booking.contact_name
+          )}
           <span className="contact-links">
             <a href={`tel:${booking.contact_mobile_number}`}>
               <Phone aria-hidden />
@@ -213,7 +222,11 @@ function Details({ booking }: { booking: BookingDetail }) {
         <div>
           <dt>Provider</dt>
           <dd>
-            <Link to={`/providers/${booking.provider.id}`}>{booking.provider.name}</Link>
+            {can("providers") ? (
+              <Link to={`/providers/${booking.provider.id}`}>{booking.provider.name}</Link>
+            ) : (
+              booking.provider.name
+            )}
           </dd>
         </div>
         <div>
@@ -334,11 +347,14 @@ function Assign({ booking, path, onClose }: TaskProps) {
     `/admin/services/${booking.service.id}/available-providers`,
     { starts_at: `${dayOf(booking.starts_at)}T${clockOf(booking.starts_at)}` },
   );
-  const able = useGet<Page<Provider>>("/admin/providers", {
-    service_id: booking.service.id,
-    is_active: true,
-    limit: 100,
-  });
+  // Everybody who does this service. Roles without access to providers see only who is free.
+  const canSeeProviders = useCan()("providers");
+  const able = useGet<Page<Provider>>(
+    "/admin/providers",
+    { service_id: booking.service.id, is_active: true, limit: 100 },
+    { enabled: canSeeProviders },
+  );
+  const choices = canSeeProviders ? { ...able, data: able.data?.items } : free;
   const assign = useSave(
     () =>
       api<BookingDetail>("POST", `${path}/assign`, { body: { provider_id: chosen, note } }),
@@ -373,15 +389,21 @@ function Assign({ booking, path, onClose }: TaskProps) {
           {longDay(dayOf(booking.starts_at))}, {timeLabel(booking.starts_at)}. Now with{" "}
           {booking.provider.name}.
         </p>
-        <Loaded query={able}>
-          {({ items }) => {
-            const others = items
+        <Loaded<AvailableProvider[]> query={choices}>
+          {(providers) => {
+            const others = providers
               .filter((provider) => provider.id !== booking.provider.id)
               .sort((a, b) => Number(isFree(b.id)) - Number(isFree(a.id)));
             if (others.length === 0) {
               return (
-                <Empty title="Nobody else does this service">
-                  Add {booking.service.name} to another provider first.
+                <Empty
+                  title={
+                    canSeeProviders ? "Nobody else does this service" : "Nobody else is free then"
+                  }
+                >
+                  {canSeeProviders
+                    ? `Add ${booking.service.name} to another provider first.`
+                    : "Move the booking to another time instead."}
                 </Empty>
               );
             }

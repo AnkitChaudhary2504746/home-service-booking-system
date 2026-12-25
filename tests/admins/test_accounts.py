@@ -8,8 +8,8 @@ NEW = {"name": "Second Admin", "email": "second@example.com", "password": "anoth
 
 
 @pytest.fixture
-def second(client):
-    response = client.post(f"{ADMIN}/admins", json=NEW)
+def second(client, admin):
+    response = client.post(f"{ADMIN}/admins", json={**NEW, "role_id": admin.role_id})
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -32,17 +32,18 @@ def test_admin_can_add_another_admin(client, second):
         ({"password": "x" * 129}, 422),
         ({"email": "x"}, 422),
         ({"name": ""}, 422),
+        ({"role_id": 999_999}, 404),
     ],
 )
-def test_invalid_accounts_are_refused(client, change, status):
-    response = client.post(f"{ADMIN}/admins", json={**NEW, **change})
+def test_invalid_accounts_are_refused(client, admin, change, status):
+    response = client.post(f"{ADMIN}/admins", json={**NEW, "role_id": admin.role_id, **change})
 
     assert response.status_code == status
     assert change.get("password", "never shown") not in response.text
 
 
 def test_errors_never_repeat_what_was_sent(client):
-    incomplete = {"name": "No Email", "password": NEW["password"]}
+    incomplete = {"name": "No Email", "role_id": 1, "password": NEW["password"]}
 
     response = client.post(f"{ADMIN}/admins", json=incomplete)
 
@@ -114,6 +115,10 @@ def test_command_creates_the_first_admin(visitor, run_cli):
     assert "created" in output
     assert "first-test-password" not in output
     assert login_status(visitor, "first@example.com", "first-test-password") == 200
+    login = {"username": "first@example.com", "password": "first-test-password"}
+    token = visitor.post(LOGIN, data=login).json()["access_token"]
+    me = visitor.get(f"{ADMIN}/me", headers={"Authorization": f"Bearer {token}"}).json()
+    assert me["role"]["full_access"] is True
 
 
 def test_command_resets_a_password_only_after_a_yes(visitor, admin, run_cli):

@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useState } from "react";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave } from "../../api/hooks";
 import type { Page, Provider, Service } from "../../api/types";
@@ -19,7 +20,10 @@ export function ProviderForm({ provider, onClose, onSaved }: Props) {
     service_ids: provider?.services.map((service) => service.id) ?? [],
   });
   const [skill, setSkill] = useState("");
-  const services = useGet<Page<Service>>("/admin/services", { limit: 100 });
+  const canSeeServices = useCan()("services");
+  const services = useGet<Page<Service>>("/admin/services", { limit: 100 }, {
+    enabled: canSeeServices,
+  });
   const save = useSave(
     () => {
       const skills = withSkill(form.skills, skill); // Typed, but not added with Enter yet.
@@ -68,37 +72,39 @@ export function ProviderForm({ provider, onClose, onSaved }: Props) {
         {input("name", "Full name", "text")}
         {input("mobile_number", "Mobile number", "tel")}
         {input("email", "Email", "email")}
-        <fieldset className="field field-wide">
-          <legend>Services they do</legend>
-          <Loaded query={services} rows={1}>
-            {({ items }) =>
-              items.length === 0 ? (
-                <p className="field-note">Add services first, then choose them here.</p>
-              ) : (
-                <div className="check-chips">
-                  {items.map((service) => (
-                    <label key={service.id}>
-                      <input
-                        type="checkbox"
-                        checked={form.service_ids.includes(service.id)}
-                        onChange={(event) =>
-                          setForm({
-                            ...form,
-                            service_ids: event.target.checked
-                              ? [...form.service_ids, service.id]
-                              : form.service_ids.filter((id) => id !== service.id),
-                          })
-                        }
-                      />
-                      {service.name}
-                      {!service.is_active && " (inactive)"}
-                    </label>
-                  ))}
-                </div>
-              )
-            }
-          </Loaded>
-        </fieldset>
+        {canSeeServices && (
+          <fieldset className="field field-wide">
+            <legend>Services they do</legend>
+            <Loaded query={services} rows={1}>
+              {({ items }) =>
+                items.length === 0 ? (
+                  <p className="field-note">Add services first, then choose them here.</p>
+                ) : (
+                  <div className="check-chips">
+                    {items.map((service) => (
+                      <label key={service.id}>
+                        <input
+                          type="checkbox"
+                          checked={form.service_ids.includes(service.id)}
+                          onChange={(event) =>
+                            setForm({
+                              ...form,
+                              service_ids: event.target.checked
+                                ? [...form.service_ids, service.id]
+                                : form.service_ids.filter((id) => id !== service.id),
+                            })
+                          }
+                        />
+                        {service.name}
+                        {!service.is_active && " (inactive)"}
+                      </label>
+                    ))}
+                  </div>
+                )
+              }
+            </Loaded>
+          </fieldset>
+        )}
         <Field
           label="Skills"
           optional

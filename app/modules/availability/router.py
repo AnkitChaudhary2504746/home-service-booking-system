@@ -23,6 +23,8 @@ from app.modules.availability.service import AvailabilityService
 from app.modules.providers.models import Provider
 
 admin_router = APIRouter(prefix="/admin", tags=["Admin: Availability"])
+# Part of giving a booking to somebody, so it belongs to bookings and not to providers.
+assignment_router = APIRouter(prefix="/admin", tags=["Admin: Availability"])
 public_router = APIRouter(tags=["Customer: Availability"])
 
 
@@ -96,7 +98,7 @@ def list_provider_days(
     return availability.list_provider_days(date)
 
 
-@admin_router.get(
+@assignment_router.get(
     "/services/{service_id}/available-providers",
     response_model=list[AvailableProvider],
     responses=NOT_FOUND,

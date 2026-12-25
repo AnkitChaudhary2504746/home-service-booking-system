@@ -1,4 +1,5 @@
 import { FlaskConical, Mail, RotateCcw } from "lucide-react";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave, useSettings } from "../../api/hooks";
 import type { Email, EmailDelivery, EmailStatus, Page } from "../../api/types";
@@ -145,6 +146,7 @@ function EmailPanel({
   onClose: () => void;
 }) {
   const [, openBooking] = usePanel("booking");
+  const can = useCan();
   const retry = useSave(
     () => api<Email>("POST", `/admin/emails/${email.id}/retry`),
     () => toast("The email is waiting to be sent again."),
@@ -157,7 +159,7 @@ function EmailPanel({
       onClose={onClose}
       footer={
         <div className="panel-actions">
-          {email.status === "failed" && (
+          {email.status === "failed" && can("emails", "manage") && (
             <Button
               look="main"
               icon={<RotateCcw aria-hidden />}
@@ -167,7 +169,7 @@ function EmailPanel({
               Send again
             </Button>
           )}
-          {email.booking_reference && (
+          {email.booking_reference && can("bookings") && (
             <Button onClick={() => openBooking(email.booking_reference, ["email"])}>
               Open booking
             </Button>

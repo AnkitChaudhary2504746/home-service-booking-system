@@ -24,6 +24,7 @@ from app.core.database import engine, get_db
 from app.main import app
 from app.modules.admins.models import Admin
 from app.modules.admins.security import TokenData, create_token, hash_password
+from app.modules.roles.service import RoleService
 from tests.helpers import ADMIN, ADMIN_EMAIL, ADMIN_PASSWORD, MONDAY
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,7 +67,12 @@ def admin_password_hash() -> str:
 
 @pytest.fixture
 def admin(db: Session, admin_password_hash: str) -> Admin:
-    admin = Admin(name="Test Admin", email=ADMIN_EMAIL, password_hash=admin_password_hash)
+    admin = Admin(
+        name="Test Admin",
+        email=ADMIN_EMAIL,
+        password_hash=admin_password_hash,
+        role=RoleService(db).get_full_access_role(),
+    )
     db.add(admin)
     db.commit()
     return admin

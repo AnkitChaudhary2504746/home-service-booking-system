@@ -1,6 +1,7 @@
 import { LogOut, Menu, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
+import { allows } from "../api/access";
 import { useGet } from "../api/hooks";
 import { session } from "../api/session";
 import type { Admin, BusinessSettings } from "../api/types";
@@ -11,12 +12,15 @@ import { NewBooking } from "./booking/NewBooking";
 import { Logo } from "./Logo";
 import { usePanel } from "./panels";
 import { QuickSearch } from "./QuickSearch";
-import { SCREENS } from "./screens";
+import { screensFor } from "./screens";
 
 const isMac = navigator.platform.startsWith("Mac");
 
 export function Layout() {
   const settings = useGet<BusinessSettings>("/admin/settings");
+  // Asked again every minute, so that a changed role also changes the menu.
+  const me = useGet<Admin>("/admin/me", undefined, { refetchInterval: 60_000 });
+  const ready = settings.data && me.data;
   const [menuOpen, setMenuOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const { pathname } = useLocation();
@@ -43,6 +47,7 @@ export function Layout() {
   const navigation = (
     <Navigation
       company={name}
+      me={me.data}
       onSearch={() => {
         setMenuOpen(false);
         setSearching(true);
@@ -68,8 +73,10 @@ export function Layout() {
         </button>
       </div>
       <main id="content" className="content" tabIndex={-1}>
-        {/* Every screen needs the time zone and currency, so they are loaded first. */}
-        <Loaded query={settings}>{() => <Outlet />}</Loaded>
+        {/* Every screen needs the time zone, the currency and the role, so they come first. */}
+        <Loaded query={settings}>
+          {() => <Loaded query={me}>{() => <Outlet />}</Loaded>}
+        </Loaded>
       </main>
 
       {menuOpen && (
@@ -83,11 +90,11 @@ export function Layout() {
           <div className="sidebar sidebar-open">{navigation}</div>
         </Dialog>
       )}
-      {settings.data && searching && <QuickSearch onClose={() => setSearching(false)} />}
-      {settings.data && bookingId && (
+      {ready && searching && <QuickSearch onClose={() => setSearching(false)} />}
+      {ready && bookingId && allows(ready, "bookings") && (
         <BookingPanel key={bookingId} reference={bookingId} onClose={() => setBookingId(null)} />
       )}
-      {settings.data && creating && (
+      {ready && creating && allows(ready, "bookings", "manage") && (
         <NewBooking
           onClose={() => setCreating(null)}
           onCreated={(reference) => setBookingId(reference, ["new"])}
@@ -97,8 +104,15 @@ export function Layout() {
   );
 }
 
-function Navigation({ company, onSearch }: { company: string; onSearch: () => void }) {
-  const me = useGet<Admin>("/admin/me");
+function Navigation({
+  company,
+  me,
+  onSearch,
+}: {
+  company: string;
+  me: Admin | undefined;
+  onSearch: () => void;
+}) {
   return (
     <>
       <div className="brand">
@@ -111,7 +125,7 @@ function Navigation({ company, onSearch }: { company: string; onSearch: () => vo
         <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
       </button>
       <nav aria-label="Main">
-        {SCREENS.map(({ to, label, icon: Icon }) => (
+        {me && screensFor(me).map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={to} end={to === "/"}>
             <Icon aria-hidden />
             {label}
@@ -119,12 +133,12 @@ function Navigation({ company, onSearch }: { company: string; onSearch: () => vo
         ))}
       </nav>
       <div className="me">
-        {me.data && (
+        {me && (
           <>
-            <Avatar name={me.data.name} />
-            <span className="me-name">
-              {me.data.name}
-              <small>{me.data.email}</small>
+            <Avatar name={me.name} />
+            <span className="me-name" title={me.email}>
+              {me.name}
+              <small>{me.role.name}</small>
             </span>
           </>
         )}

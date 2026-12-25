@@ -19,6 +19,7 @@ Design decisions:
 - [ADR-0007: The admin page](docs/adr/0007-admin-page.md)
 - [ADR-0008: The booking page for customers](docs/adr/0008-booking-page.md)
 - [ADR-0009: Customer accounts](docs/adr/0009-customer-accounts.md)
+- [ADR-0010: Roles for the admin side](docs/adr/0010-roles.md)
 
 ## Structure
 
@@ -54,8 +55,9 @@ app/
       cli.py            switches on real emails
     admins/             admin accounts and login (same five files)
       security.py       password hashing and login tokens
-      dependencies.py   the check that protects every admin endpoint
+      dependencies.py   the checks that protect every admin endpoint
       cli.py            creates the first admin
+    roles/              what each role may see and change (same five files)
     business/           company-wide settings (same five files)
 migrations/             versioned database changes
 tests/                  mirrors app/modules, plus the booking page
@@ -146,6 +148,15 @@ passwords, that account has to wait 5 minutes.
 To try the API itself, open the API documentation, click **Authorize** and use the "Admin login"
 form: your email goes in `username`; leave `client_id` and `client_secret` empty.
 
+### Roles
+
+On the **Team** page, admins add people and give each one a role. A role says for every area
+(bookings, customers, providers, services, emails, settings) whether its people have no access, can
+view, or can manage. A change counts at once.
+
+- **Admin** can do everything, and only admins see the Team page. This role cannot be changed.
+- **HR** is a starting point: change it, delete it, or add your own roles.
+
 ## Booking page for customers
 
 `./run.sh` starts it. To start it alone, in a second terminal while the backend runs:
@@ -233,16 +244,19 @@ that no longer fits.
 
 ## Endpoints
 
-Everything under `/api/v1/admin` needs an admin login. Everything under `/api/v1/me` needs a
+Everything under `/api/v1/admin` needs an admin login and a role that allows it (`ADMIN_AREAS` in
+`app/main.py`). Everything under `/api/v1/me` needs a
 customer login, except the two steps to log in.
 
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/api/v1/auth/login` | Admins: log in |
-| GET | `/api/v1/admin/me` | Who am I? |
+| GET | `/api/v1/admin/me` | Who am I, and what does my role allow? |
 | POST | `/api/v1/admin/me/password` | Change your own password |
 | GET, POST | `/api/v1/admin/admins` | List or add admins |
-| PATCH | `/api/v1/admin/admins/{id}` | Rename, activate, deactivate or set a new password |
+| PATCH | `/api/v1/admin/admins/{id}` | Rename, change the role, activate, deactivate or set a new password |
+| GET, POST | `/api/v1/admin/roles` | List or add roles |
+| PATCH, DELETE | `/api/v1/admin/roles/{id}` | Change or delete a role |
 | POST | `/api/v1/admin/categories` | Create a category |
 | GET | `/api/v1/admin/categories` | List all categories |
 | PATCH | `/api/v1/admin/categories/{id}` | Rename, activate or deactivate |

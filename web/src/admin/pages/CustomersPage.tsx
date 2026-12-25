@@ -1,5 +1,6 @@
 import { Mail, Phone, Plus, Users } from "lucide-react";
 import { useState } from "react";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave, useSettings } from "../../api/hooks";
 import type { Booking, Customer, Page } from "../../api/types";
@@ -25,6 +26,7 @@ export function CustomersPage() {
   const { get, setFilters, page, setPage } = useFilters();
   const [open, setOpen] = usePanel("customer");
   const [adding, setAdding] = useState(false);
+  const canChange = useCan()("customers", "manage");
   const search = get("search");
   const customers = useGet<Page<Customer>>(
     "/admin/customers",
@@ -36,9 +38,11 @@ export function CustomersPage() {
     <>
       <title>Customers | Admin</title>
       <PageHeader title="Customers">
-        <Button look="main" icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>
-          Add customer
-        </Button>
+        {canChange && (
+          <Button look="main" icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>
+            Add customer
+          </Button>
+        )}
       </PageHeader>
       <div className="filters">
         <SearchBox
@@ -118,11 +122,12 @@ function CustomerPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const [editing, setEditing] = useState(false);
   const [, openBooking] = usePanel("booking");
   const query = useGet<Customer>(`/admin/customers/${encodeURIComponent(id)}`);
-  const bookings = useGet<Page<Booking>>("/admin/bookings", {
-    customer_id: id,
-    newest_first: true,
-    limit: 50,
-  });
+  const can = useCan();
+  const bookings = useGet<Page<Booking>>(
+    "/admin/bookings",
+    { customer_id: id, newest_first: true, limit: 50 },
+    { enabled: can("bookings") },
+  );
   const customer = query.data;
 
   return (
@@ -130,7 +135,12 @@ function CustomerPanel({ id, onClose }: { id: string; onClose: () => void }) {
       title={customer?.name ?? "Customer"}
       kind="panel"
       onClose={onClose}
-      footer={customer && <Button onClick={() => setEditing(true)}>Edit details</Button>}
+      footer={
+        customer &&
+        can("customers", "manage") && (
+          <Button onClick={() => setEditing(true)}>Edit details</Button>
+        )
+      }
     >
       <Loaded query={query}>
         {(data) => (
@@ -155,40 +165,42 @@ function CustomerPanel({ id, onClose }: { id: string; onClose: () => void }) {
           </dl>
         )}
       </Loaded>
-      <section className="panel-section">
-        <h3>Bookings</h3>
-        <Loaded query={bookings} rows={2}>
-          {({ items, total }) =>
-            items.length === 0 ? (
-              <p className="muted">No bookings yet.</p>
-            ) : (
-              <>
-                <ul className="mini-list">
-                  {items.map((booking) => (
-                    <li key={booking.reference}>
-                      <button type="button" onClick={() => openBooking(booking.reference)}>
-                        <span>
-                          <strong>{booking.service.name}</strong>
-                          <small>
-                            {friendlyDay(dayOf(booking.starts_at), today)},{" "}
-                            {timeLabel(booking.starts_at)}
-                          </small>
-                        </span>
-                        <StatusTag status={booking.status} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {total > items.length && (
-                  <p className="muted">
-                    The latest {items.length} of {count(total, "booking")}.
-                  </p>
-                )}
-              </>
-            )
-          }
-        </Loaded>
-      </section>
+      {can("bookings") && (
+        <section className="panel-section">
+          <h3>Bookings</h3>
+          <Loaded query={bookings} rows={2}>
+            {({ items, total }) =>
+              items.length === 0 ? (
+                <p className="muted">No bookings yet.</p>
+              ) : (
+                <>
+                  <ul className="mini-list">
+                    {items.map((booking) => (
+                      <li key={booking.reference}>
+                        <button type="button" onClick={() => openBooking(booking.reference)}>
+                          <span>
+                            <strong>{booking.service.name}</strong>
+                            <small>
+                              {friendlyDay(dayOf(booking.starts_at), today)},{" "}
+                              {timeLabel(booking.starts_at)}
+                            </small>
+                          </span>
+                          <StatusTag status={booking.status} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {total > items.length && (
+                    <p className="muted">
+                      The latest {items.length} of {count(total, "booking")}.
+                    </p>
+                  )}
+                </>
+              )
+            }
+          </Loaded>
+        </section>
+      )}
       {editing && customer && (
         <CustomerForm
           customer={customer}

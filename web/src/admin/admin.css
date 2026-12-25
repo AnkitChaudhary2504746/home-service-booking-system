@@ -467,6 +467,11 @@ td.long-text {
   background: #e9eeec;
 }
 
+/* Without access to providers, nobody knows who works when, so nothing is grey. */
+.planner-line-plain {
+  background: #fff;
+}
+
 .planner-line::after {
   content: "";
   position: absolute;
@@ -1320,10 +1325,49 @@ td.long-text {
 
 /* Settings */
 
-.settings {
+.settings,
+.team {
   display: grid;
   gap: 20px;
   max-width: 760px;
+}
+
+.team {
+  max-width: 860px;
+}
+
+.person-tags {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .team .plain-list li {
+    flex-wrap: wrap;
+  }
+
+  .team .plain-list li > :first-child {
+    flex: 1 1 60%;
+  }
+
+  .team .row-actions {
+    flex-basis: 100%;
+    margin-left: -12px;
+  }
+}
+
+.role-areas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid #e6ecea;
+}
+
+.role-areas li > span {
+  flex: 1 1 220px;
 }
 
 /* Smaller screens */

@@ -25,6 +25,7 @@ from app.modules.admins.security import (
     hash_password,
     read_token,
 )
+from app.modules.roles.service import RoleService
 
 CONFLICT_MESSAGES = {UNIQUE_ADMIN_EMAIL_INDEX: "An admin with this email already exists"}
 
@@ -42,6 +43,7 @@ class AdminService:
     def __init__(self, db: Session) -> None:
         self._db = db
         self._admins = AdminRepository(db)
+        self._roles = RoleService(db)
 
     # Login
 
@@ -91,6 +93,7 @@ class AdminService:
         admin = Admin(
             name=data.name,
             email=data.email,
+            role=self._roles.get_role(data.role_id),
             password_hash=hash_password(data.password.get_secret_value()),
         )
         self._admins.add(admin)
@@ -98,15 +101,21 @@ class AdminService:
         return admin
 
     def update_admin(self, admin_id: int, data: AdminUpdate, *, changed_by: int) -> Admin:
+        if data.role_id is not None or data.is_active is False:
+            self._require_full_access(changed_by)
         admin = self._lock_admin(admin_id)
         if admin.id == changed_by:
             if data.is_active is False:
                 raise ConflictError("You cannot deactivate your own account")
+            if data.role_id not in {None, admin.role_id}:
+                raise ConflictError("You cannot change your own role")
             if data.password is not None:
                 raise ConflictError("Use /admin/me/password to change your own password")
 
         if data.name is not None:
             admin.name = data.name
+        if data.role_id is not None:
+            admin.role = self._roles.get_role(data.role_id)
         if data.is_active is not None:
             admin.is_active = data.is_active
         if data.password is not None:
@@ -128,6 +137,18 @@ class AdminService:
         return self._admins.list(limit=limit, offset=offset)
 
     # Helpers
+
+    def _require_full_access(self, admin_id: int) -> None:
+        """Make sure that somebody with full access always remains.
+
+        Nobody can demote themselves. Two people could still demote each other in the same moment,
+        so these changes wait for each other here, and the second one is refused.
+        """
+        role = self._roles.get_full_access_role(lock=True)
+        admin = self._lock_admin(admin_id)
+        self._db.refresh(admin)
+        if admin.role_id != role.id or not admin.is_active:
+            raise ForbiddenError("Your role does not allow this")
 
     def _find_for_login(self, email: str) -> Admin | None:
         try:

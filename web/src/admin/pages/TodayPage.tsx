@@ -1,6 +1,7 @@
 import { ArrowRight, ChevronLeft, ChevronRight, CircleCheck, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
+import { useCan } from "../../api/access";
 import { useGet, useSettings } from "../../api/hooks";
 import type { Booking, Email, Page, Provider, ProviderDay, Service } from "../../api/types";
 import { count } from "../../lib/format";
@@ -33,15 +34,22 @@ export function TodayPage() {
   const [, openBooking] = usePanel("booking");
   const [, setCreating] = usePanel("new");
 
-  const providers = useGet<ProviderDay[]>("/admin/provider-days", { date: day }, {
+  const can = useCan();
+  const canSeeProviders = can("providers");
+  const loadedPlans = useGet<ProviderDay[]>("/admin/provider-days", { date: day }, {
     ...LIVE,
     keepPrevious: true,
+    enabled: canSeeProviders,
   });
   const bookings = useGet<Page<Booking>>(
     "/admin/bookings",
     { date_from: day, date_to: day, limit: 100 },
     LIVE,
   );
+  // Without access to providers, the planner shows only the jobs and not who is working.
+  const plansOfDay = canSeeProviders
+    ? loadedPlans
+    : { ...bookings, data: bookings.data && ([] as ProviderDay[]) };
   const jobs = bookings.data?.items.filter((booking) => booking.status !== "cancelled") ?? [];
   const cancelled = (bookings.data?.items.length ?? 0) - jobs.length;
   const isNear = [-1, 0, 1].some((offset) => addDays(today, offset) === day);
@@ -75,14 +83,18 @@ export function TodayPage() {
             onChange={(event) => event.target.value >= "2000" && show(event.target.value)}
           />
         </div>
-        <Button look="main" icon={<Plus aria-hidden />} onClick={() => setCreating("1")}>
-          New booking
-        </Button>
+        {can("bookings", "manage") && (
+          <Button look="main" icon={<Plus aria-hidden />} onClick={() => setCreating("1")}>
+            New booking
+          </Button>
+        )}
       </PageHeader>
 
-      <Loaded query={providers}>
+      <Loaded query={plansOfDay}>
         {(plans) =>
-          plans.length === 0 && jobs.length === 0 ? (
+          plans.length === 0 && jobs.length === 0 && !canSeeProviders ? (
+            <Empty title="No jobs on this day">New bookings appear here by themselves.</Empty>
+          ) : plans.length === 0 && jobs.length === 0 ? (
             <Empty
               title="Add the people who do the jobs"
               action={
@@ -105,7 +117,8 @@ export function TodayPage() {
         }
       </Loaded>
       <p className="planner-key">
-        White is working time, grey is not. The planner updates itself every 30 seconds.
+        {canSeeProviders && "White is working time, grey is not. "}The planner updates itself every
+        30 seconds.
       </p>
       {hidden > 0 && (
         <p className="muted">
@@ -149,10 +162,23 @@ function Attention({ today, now }: { today: string; now: string }) {
     { date_from: today, date_to: today, limit: 100 },
     LIVE,
   );
-  const failed = useGet<Page<Email>>("/admin/emails", { status: "failed", limit: 1 }, LIVE);
-  const plans = useGet<ProviderDay[]>("/admin/provider-days", { date: today }, LIVE);
-  const services = useGet<Page<Service>>("/admin/services", { is_active: true, limit: 100 });
-  const providers = useGet<Page<Provider>>("/admin/providers", { is_active: true, limit: 100 });
+  const can = useCan();
+  const withEmails = { enabled: can("emails") };
+  const withProviders = { enabled: can("providers") };
+  const withServices = { enabled: can("providers") && can("services") };
+  const failed = useGet<Page<Email>>(
+    "/admin/emails",
+    { status: "failed", limit: 1 },
+    { ...LIVE, ...withEmails },
+  );
+  const plans = useGet<ProviderDay[]>(
+    "/admin/provider-days",
+    { date: today },
+    { ...LIVE, ...withProviders },
+  );
+  const active = { is_active: true, limit: 100 };
+  const services = useGet<Page<Service>>("/admin/services", active, withServices);
+  const providers = useGet<Page<Provider>>("/admin/providers", active, withServices);
 
   const queries = [
     pending,
@@ -161,10 +187,9 @@ function Attention({ today, now }: { today: string; now: string }) {
     staleAssigned,
     unfinished,
     todays,
-    failed,
-    plans,
-    services,
-    providers,
+    ...(withEmails.enabled ? [failed] : []),
+    ...(withProviders.enabled ? [plans] : []),
+    ...(withServices.enabled ? [services, providers] : []),
   ];
   const items: { key: string; to: string; text: ReactNode }[] = [];
   const add = (key: string, to: string, amount: number | undefined, text: string) => {

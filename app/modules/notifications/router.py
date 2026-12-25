@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from app.core.config import get_settings
 from app.core.database import DbSession
 from app.core.schemas import CONFLICT, NOT_FOUND, Page, Pagination, PathId
+from app.modules.admins.dependencies import CurrentAdmin
 from app.modules.notifications.models import EmailKind, EmailStatus
 from app.modules.notifications.schemas import (
     EmailAdmin,
@@ -29,6 +30,7 @@ Notifications = Annotated[NotificationService, Depends(get_notification_service)
 @admin_router.get("/emails", response_model=Page[EmailAdmin])
 def list_emails(
     notifications: Notifications,
+    admin: CurrentAdmin,
     page: Pagination,
     status: EmailStatus | None = None,
     booking_reference: Annotated[str | None, Query(max_length=20)] = None,
@@ -41,6 +43,7 @@ def list_emails(
         status=status,
         booking_reference=booking_reference,
         recipient=recipient,
+        show_codes=admin.role.full_access,
         limit=page.limit,
         offset=page.offset,
     )
@@ -56,9 +59,9 @@ def get_email_delivery() -> EmailDelivery:
 @admin_router.post(
     "/emails/{email_id}/retry", response_model=EmailAdmin, responses={**NOT_FOUND, **CONFLICT}
 )
-def retry_email(email_id: PathId, notifications: Notifications) -> EmailAdmin:
+def retry_email(email_id: PathId, notifications: Notifications, admin: CurrentAdmin) -> EmailAdmin:
     """Send a failed email again."""
-    return notifications.retry_email(email_id)
+    return notifications.retry_email(email_id, show_codes=admin.role.full_access)
 
 
 @admin_router.get("/email-templates", response_model=list[EmailTemplateAdmin])

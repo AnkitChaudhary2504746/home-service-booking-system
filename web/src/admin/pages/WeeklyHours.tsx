@@ -22,7 +22,9 @@ import { toast } from "../../ui/Toasts";
 const USUAL: Hours[] = [{ start: "09:00", end: "18:00" }];
 const title = (day: Weekday) => day.charAt(0).toUpperCase() + day.slice(1);
 
-export function WeeklyHours({ path, schedule }: { path: string; schedule: WeeklySchedule }) {
+type Props = { path: string; schedule: WeeklySchedule; readOnly: boolean };
+
+export function WeeklyHours({ path, schedule, readOnly }: Props) {
   const saved = toWeek(schedule.working_hours);
   const [edited, setEdited] = useState<Week | null>(null);
   const week = edited ?? saved;
@@ -63,6 +65,7 @@ export function WeeklyHours({ path, schedule }: { path: string; schedule: Weekly
               <Switch
                 label={title(day)}
                 checked={hours.length > 0}
+                disabled={readOnly}
                 onChange={(on) => change(day, on ? USUAL : [])}
               />
               {hours.length === 0 ? (
@@ -82,6 +85,7 @@ export function WeeklyHours({ path, schedule }: { path: string; schedule: Weekly
                           type="time"
                           aria-label={`${title(day)} from`}
                           aria-invalid={problem ? true : undefined}
+                          disabled={readOnly}
                           value={item.start}
                           onChange={(event) => set({ start: event.target.value })}
                         />
@@ -90,10 +94,11 @@ export function WeeklyHours({ path, schedule }: { path: string; schedule: Weekly
                           type="time"
                           aria-label={`${title(day)} until`}
                           aria-invalid={problem ? true : undefined}
+                          disabled={readOnly}
                           value={item.end}
                           onChange={(event) => set({ end: event.target.value })}
                         />
-                        {hours.length > 1 && (
+                        {hours.length > 1 && !readOnly && (
                           <button
                             type="button"
                             className="icon-button"
@@ -119,7 +124,7 @@ export function WeeklyHours({ path, schedule }: { path: string; schedule: Weekly
                   )}
                 </div>
               )}
-              {hours.length > 0 && (
+              {hours.length > 0 && !readOnly && (
                 <div className="week-tools">
                   <Button
                     look="quiet"

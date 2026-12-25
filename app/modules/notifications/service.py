@@ -102,9 +102,11 @@ class NotificationService:
         status: EmailStatus | None = None,
         booking_reference: str | None = None,
         recipient: str | None = None,
+        show_codes: bool,
         limit: int,
         offset: int,
     ) -> tuple[list[EmailAdmin], int]:
+        """With a login code, anyone could log in as that customer: only full access shows it."""
         items, total = self._notifications.list_emails(
             status=status,
             booking_reference=booking_reference,
@@ -112,9 +114,9 @@ class NotificationService:
             limit=limit,
             offset=offset,
         )
-        return [self._describe(email) for email in items], total
+        return [self._describe(email, show_codes) for email in items], total
 
-    def retry_email(self, email_id: int) -> EmailAdmin:
+    def retry_email(self, email_id: int, *, show_codes: bool) -> EmailAdmin:
         """Put a failed email back in the queue."""
         email = self._notifications.get_email_for_update(email_id)
         if email is None:
@@ -125,7 +127,7 @@ class NotificationService:
         email.attempts = 0
         email.next_attempt_at = datetime.now(UTC)
         self._db.commit()
-        return self._describe(email)
+        return self._describe(email, show_codes)
 
     # Templates
 
@@ -156,8 +158,11 @@ class NotificationService:
 
     # Helpers
 
-    def _describe(self, email: Email) -> EmailAdmin:
-        return in_timezone(EmailAdmin.model_validate(email), self._business.get_timezone())
+    def _describe(self, email: Email, show_codes: bool) -> EmailAdmin:
+        described = EmailAdmin.model_validate(email)
+        if email.kind in CODE_KINDS and not show_codes:
+            described.body = "(hidden, because it contains a secret code)"
+        return in_timezone(described, self._business.get_timezone())
 
     @staticmethod
     def _describe_template(template: EmailTemplate) -> EmailTemplateAdmin:

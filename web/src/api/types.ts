@@ -3,8 +3,10 @@ import type { components } from "./schema";
 
 type Schemas = components["schemas"];
 
+export type Access = Schemas["Access"];
 export type Admin = Schemas["AdminAccount"];
 export type AdminToken = Schemas["AdminToken"];
+export type Area = keyof Admin["role"]["permissions"];
 export type AvailableProvider = Schemas["AvailableProvider"];
 export type AvailableSlots = Schemas["AvailableSlots"];
 export type Booking = Schemas["BookingAdmin"];
@@ -22,7 +24,9 @@ export type EmailStatus = Schemas["EmailStatus"];
 export type EmailTemplate = Schemas["EmailTemplateAdmin"];
 export type Provider = Schemas["ProviderAdmin"];
 export type ProviderDay = Schemas["ProviderDay"];
+export type Role = Schemas["RoleAdmin"];
 export type Service = Schemas["ServiceAdmin"];
+export type ServicePublic = Schemas["ServicePublic"];
 export type TimeOff = Schemas["TimeOffAdmin"];
 export type TimeOffCreated = Schemas["TimeOffCreated"];
 export type Weekday = Schemas["Weekday"];

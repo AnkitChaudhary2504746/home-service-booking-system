@@ -52,6 +52,17 @@ button:disabled {
   cursor: not-allowed;
 }
 
+:is(input, select, textarea):disabled:disabled {
+  background-color: var(--page);
+  color: var(--ink-soft);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.switch:has(input:disabled) .switch-track {
+  opacity: 0.55;
+}
+
 h1,
 h2,
 h3,

@@ -1,6 +1,7 @@
 import { ArrowLeft, Mail, Phone } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import { useGet, useSave, useSettings } from "../../api/hooks";
@@ -25,6 +26,8 @@ function ProviderScreen({ id }: { id: string }) {
   const path = `/admin/providers/${encodeURIComponent(id)}`;
   const query = useGet<Provider>(path);
   const hours = useGet<WeeklySchedule>(`${path}/working-hours`);
+  const can = useCan();
+  const canChange = can("providers", "manage");
   const [editing, setEditing] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
   const setActive = useSave(
@@ -64,26 +67,31 @@ function ProviderScreen({ id }: { id: string }) {
                 </span>
               }
             >
-              <Button onClick={() => setEditing(true)}>Edit details</Button>
-              {provider.is_active ? (
-                <Button look="danger" onClick={() => setDeactivating(true)}>
-                  Deactivate
-                </Button>
-              ) : (
-                <Button
-                  look="main"
-                  busy={setActive.isPending}
-                  onClick={() => setActive.mutate(true)}
-                >
-                  Activate
-                </Button>
-              )}
+              {canChange && <Button onClick={() => setEditing(true)}>Edit details</Button>}
+              {canChange &&
+                (provider.is_active ? (
+                  <Button look="danger" onClick={() => setDeactivating(true)}>
+                    Deactivate
+                  </Button>
+                ) : (
+                  <Button
+                    look="main"
+                    busy={setActive.isPending}
+                    onClick={() => setActive.mutate(true)}
+                  >
+                    Activate
+                  </Button>
+                ))}
             </PageHeader>
             <div className="provider-grid">
               <div className="stack">
                 <Loaded query={hours} rows={7}>
                   {(schedule) => (
-                    <WeeklyHours path={`${path}/working-hours`} schedule={schedule} />
+                    <WeeklyHours
+                      path={`${path}/working-hours`}
+                      schedule={schedule}
+                      readOnly={!canChange}
+                    />
                   )}
                 </Loaded>
               </div>
@@ -104,21 +112,23 @@ function ProviderScreen({ id }: { id: string }) {
                   ) : (
                     <p className="note">
                       No services yet, so nobody can book {provider.name}.{" "}
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => setEditing(true)}
-                      >
-                        Choose services
-                      </button>
+                      {canChange && can("services") && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setEditing(true)}
+                        >
+                          Choose services
+                        </button>
+                      )}
                     </p>
                   )}
                   {provider.skills.length > 0 && (
                     <p className="muted">Skills: {provider.skills.join(", ")}</p>
                   )}
                 </section>
-                <NextJobs id={provider.id} />
-                <TimeOffCard path={path} name={provider.name} />
+                {can("bookings") && <NextJobs id={provider.id} />}
+                <TimeOffCard path={path} name={provider.name} readOnly={!canChange} />
               </div>
             </div>
             {editing && (

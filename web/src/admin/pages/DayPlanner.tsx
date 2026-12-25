@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef } from "react";
 import { Link } from "react-router";
+import { useCan } from "../../api/access";
 import type { Booking, ProviderDay } from "../../api/types";
 import { clockLabel, type Day, minutesOf, minutesOnDay, timeLabel } from "../../lib/time";
 import { STATUS, StatusTag } from "../booking/status";
@@ -17,6 +18,7 @@ type Row = { id: number; name: string; plan?: ProviderDay; bookings: Booking[] }
 
 /** Rows are providers and the line from left to right is the day, so free time is visible. */
 export function DayPlanner({ day, now, providers, bookings, onOpen }: Props) {
+  const canSeeProviders = useCan()("providers");
   const rows = new Map<number, Row>(
     providers.map((plan) => [plan.id, { id: plan.id, name: plan.name, plan, bookings: [] }]),
   );
@@ -65,10 +67,10 @@ export function DayPlanner({ day, now, providers, bookings, onOpen }: Props) {
         {[...rows.values()].map((row) => (
           <section key={row.id} className="planner-row" aria-label={row.name}>
             <h3>
-              <Link to={`/providers/${row.id}`}>{row.name}</Link>
+              {canSeeProviders ? <Link to={`/providers/${row.id}`}>{row.name}</Link> : row.name}
               <small>{describe(row)}</small>
             </h3>
-            <div className="planner-line">
+            <div className={canSeeProviders ? "planner-line" : "planner-line planner-line-plain"}>
               {row.plan?.working.map((period) => (
                 <span
                   key={period.starts_at}

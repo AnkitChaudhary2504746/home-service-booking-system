@@ -1,6 +1,7 @@
 import { HardHat, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { useCan } from "../../api/access";
 import { useGet } from "../../api/hooks";
 import type { Page, Provider, Service } from "../../api/types";
 import {
@@ -22,6 +23,7 @@ export function ProvidersPage() {
   const { get, setFilters, page, setPage } = useFilters();
   const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
+  const can = useCan();
   const active = get("active");
   const providers = useGet<Page<Provider>>(
     "/admin/providers",
@@ -34,16 +36,20 @@ export function ProvidersPage() {
     },
     { keepPrevious: true },
   );
-  const services = useGet<Page<Service>>("/admin/services", { limit: 100 });
+  const services = useGet<Page<Service>>("/admin/services", { limit: 100 }, {
+    enabled: can("services"),
+  });
   const filtered = Boolean(get("search") || get("service") || active);
 
   return (
     <>
       <title>Providers | Admin</title>
       <PageHeader title="Providers">
-        <Button look="main" icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>
-          Add provider
-        </Button>
+        {can("providers", "manage") && (
+          <Button look="main" icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>
+            Add provider
+          </Button>
+        )}
       </PageHeader>
       <div className="filters">
         <SearchBox
@@ -61,18 +67,20 @@ export function ProvidersPage() {
           value={active}
           onChange={(value) => setFilters({ active: value })}
         />
-        <select
-          aria-label="Service"
-          value={get("service")}
-          onChange={(event) => setFilters({ service: event.target.value })}
-        >
-          <option value="">Any service</option>
-          {services.data?.items.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
+        {can("services") && (
+          <select
+            aria-label="Service"
+            value={get("service")}
+            onChange={(event) => setFilters({ service: event.target.value })}
+          >
+            <option value="">Any service</option>
+            {services.data?.items.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <Loaded query={providers}>
         {({ items, total }) =>

@@ -1,12 +1,13 @@
 import { Plus } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router";
+import { useCan, useMe } from "../api/access";
 import { useGet } from "../api/hooks";
 import type { Booking, Customer, Page, Provider } from "../api/types";
 import { dayOf, shortDay, timeLabel } from "../lib/time";
 import { Dialog } from "../ui/Dialog";
 import { StatusTag } from "./booking/status";
-import { SCREENS } from "./screens";
+import { screensFor } from "./screens";
 
 type Hit = { id: string; group: string; to: string; title: string; about?: ReactNode };
 
@@ -23,15 +24,23 @@ export function QuickSearch({ onClose }: { onClose: () => void }) {
     return () => clearTimeout(timer);
   }, [text]);
 
+  const me = useMe();
+  const can = useCan();
   const query = { search: wanted, limit: 5 };
   const options = { enabled: wanted.length >= 2, keepPrevious: true };
   const bookings = useGet<Page<Booking>>(
     "/admin/bookings",
     { ...query, newest_first: true },
-    options,
+    { ...options, enabled: options.enabled && can("bookings") },
   );
-  const customers = useGet<Page<Customer>>("/admin/customers", query, options);
-  const providers = useGet<Page<Provider>>("/admin/providers", query, options);
+  const customers = useGet<Page<Customer>>("/admin/customers", query, {
+    ...options,
+    enabled: options.enabled && can("customers"),
+  });
+  const providers = useGet<Page<Provider>>("/admin/providers", query, {
+    ...options,
+    enabled: options.enabled && can("providers"),
+  });
 
   const typed = text.trim().toLowerCase();
   const hits: Hit[] = [
@@ -65,14 +74,14 @@ export function QuickSearch({ onClose }: { onClose: () => void }) {
           })),
         ]
       : []),
-    ...SCREENS.filter((s) => s.label.toLowerCase().includes(typed)).map((s) => ({
+    ...screensFor(me).filter((s) => s.label.toLowerCase().includes(typed)).map((s) => ({
       id: `screen-${s.label}`,
       group: "Go to",
       to: s.to,
       title: s.label,
     })),
   ];
-  if ("new booking".includes(typed)) {
+  if (can("bookings", "manage") && "new booking".includes(typed)) {
     hits.push({ id: "new-booking", group: "Do", to: "?new=1", title: "New booking" });
   }
   const current = Math.min(active, hits.length - 1);

@@ -1,4 +1,4 @@
-"""Create the first admin, or reset a forgotten password. Run it on the server:
+"""Create an admin with full access, or reset a forgotten password. Run it on the server:
 
 python -m app.modules.admins.cli
 """
@@ -12,6 +12,7 @@ from app.core.exceptions import ConflictError
 from app.core.schemas import EmailAddress, PersonName
 from app.modules.admins.schemas import MIN_PASSWORD_LENGTH, AdminCreate, NewPassword
 from app.modules.admins.service import AdminService
+from app.modules.roles.service import RoleService
 
 
 def _ask[ValueT](question: str, kind: type[ValueT], *, secret: bool = False) -> ValueT:
@@ -40,8 +41,11 @@ def main() -> None:
     with SessionLocal() as db:
         admins = AdminService(db)
         try:
-            admins.create_admin(AdminCreate(name=name, email=email, password=password))
-            print(f"Admin {email} created. You can log in now.")
+            role = RoleService(db).get_full_access_role()
+            admins.create_admin(
+                AdminCreate(name=name, email=email, role_id=role.id, password=password)
+            )
+            print(f"{role.name} {email} created. You can log in now.")
         except ConflictError:
             answer = input(f"{email} already exists. Set this new password? [y/N] ")
             if answer.strip().lower() == "y" and admins.reset_password(email, password):

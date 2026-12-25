@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave, useSettings } from "../../api/hooks";
 import type { Page, TimeOff, TimeOffCreated } from "../../api/types";
@@ -13,7 +14,15 @@ import { toast } from "../../ui/Toasts";
 import { usePanel } from "../panels";
 
 /** `path` is the provider's address in the API. */
-export function TimeOffCard({ path, name }: { path: string; name: string }) {
+export function TimeOffCard({
+  path,
+  name,
+  readOnly,
+}: {
+  path: string;
+  name: string;
+  readOnly: boolean;
+}) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<TimeOff | null>(null);
   const [affected, setAffected] = useState<string[]>([]);
@@ -30,9 +39,11 @@ export function TimeOffCard({ path, name }: { path: string; name: string }) {
     <section className="card">
       <div className="card-head">
         <h2>Time off</h2>
-        <Button icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>
-          Add time off
-        </Button>
+        {!readOnly && (
+          <Button icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>
+            Add time off
+          </Button>
+        )}
       </div>
       <Loaded query={timeOff} rows={2}>
         {({ items }) =>
@@ -46,10 +57,16 @@ export function TimeOffCard({ path, name }: { path: string; name: string }) {
                     <strong>{item.reason || "Time off"}</strong>
                     <small>{periodLabel(item.starts_at, item.ends_at)}</small>
                   </span>
-                  <button type="button" className="icon-button" onClick={() => setRemoving(item)}>
-                    <Trash2 aria-hidden />
-                    <span className="visually-hidden">Remove {item.reason || "time off"}</span>
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() => setRemoving(item)}
+                    >
+                      <Trash2 aria-hidden />
+                      <span className="visually-hidden">Remove {item.reason || "time off"}</span>
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -101,6 +118,7 @@ function Affected({
   onClose: () => void;
 }) {
   const [, openBooking] = usePanel("booking");
+  const canOpen = useCan()("bookings");
   return (
     <Dialog
       title={`${count(references.length, "booking")} in this time`}
@@ -115,7 +133,7 @@ function Affected({
       <ul className="mini-list">
         {references.map((reference) => (
           <li key={reference}>
-            <button type="button" onClick={() => openBooking(reference)}>
+            <button type="button" disabled={!canOpen} onClick={() => openBooking(reference)}>
               <strong>{reference}</strong>
             </button>
           </li>

@@ -2,16 +2,17 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, String, func, true
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, ForeignKey, Index, String, func, true
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
+from app.modules.roles.models import Role
 
 UNIQUE_ADMIN_EMAIL_INDEX = "uq_admins_email_lower"
 
 
 class Admin(TimestampMixin, Base):
-    """A person who runs the business side of the system."""
+    """A person who works on the business side. Their role says what they may do."""
 
     __tablename__ = "admins"
 
@@ -19,6 +20,7 @@ class Admin(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(254))
     password_hash: Mapped[str] = mapped_column(String(200))
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), index=True)
     is_active: Mapped[bool] = mapped_column(server_default=true())
 
     # Part of every token. Increasing it makes all earlier tokens of this admin invalid.
@@ -26,6 +28,8 @@ class Admin(TimestampMixin, Base):
 
     failed_logins: Mapped[int] = mapped_column(server_default="0")
     login_paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    role: Mapped[Role] = relationship(lazy="selectin")
 
 
 Index(UNIQUE_ADMIN_EMAIL_INDEX, func.lower(Admin.email), unique=True)

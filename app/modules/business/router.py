@@ -15,6 +15,8 @@ from app.modules.business.service import BusinessSettingsService
 
 public_router = APIRouter(prefix="/business", tags=["Customer: Company"])
 admin_router = APIRouter(prefix="/admin/settings", tags=["Admin: Settings"])
+# Every admin screen needs the time zone and the currency, whatever the role allows.
+shared_router = APIRouter(prefix="/admin/settings", tags=["Admin: Settings"])
 
 
 def get_settings_service(db: DbSession) -> BusinessSettingsService:
@@ -30,7 +32,7 @@ def get_business(settings: Settings) -> BusinessSettings:
     return settings.get_settings()
 
 
-@admin_router.get("", response_model=BusinessSettingsAdmin)
+@shared_router.get("", response_model=BusinessSettingsAdmin)
 def get_settings(settings: Settings) -> BusinessSettings:
     return settings.get_settings()
 

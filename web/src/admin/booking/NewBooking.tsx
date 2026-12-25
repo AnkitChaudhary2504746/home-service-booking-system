@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import { useGet, useSave, useSettings } from "../../api/hooks";
-import type { BookingConfirmation, Customer, Page, Service } from "../../api/types";
+import type { BookingConfirmation, Customer, Page, ServicePublic } from "../../api/types";
 import { money } from "../../lib/format";
 import { durationLabel } from "../../lib/time";
 import { Dialog } from "../../ui/Dialog";
@@ -21,7 +22,9 @@ export function NewBooking({ onClose, onCreated }: Props) {
   const [serviceId, setServiceId] = useState<number | null>(null);
   const [startsAt, setStartsAt] = useState("");
   const [form, setForm] = useState(EMPTY);
-  const services = useGet<Page<Service>>("/admin/services", { is_active: true, limit: 100 });
+  const canSeeCustomers = useCan()("customers");
+  // The same list that customers see, so nothing here can turn out to be hidden from them.
+  const services = useGet<Page<ServicePublic>>("/services", { limit: 100 });
   const create = useSave(
     () =>
       api<BookingConfirmation>("POST", "/bookings", {
@@ -110,11 +113,13 @@ export function NewBooking({ onClose, onCreated }: Props) {
 
         <section>
           <h3>Who, and where?</h3>
-          <KnownCustomer
-            onPick={({ name, email, mobile_number, address }) =>
-              setForm({ ...form, name, email, mobile_number, address })
-            }
-          />
+          {canSeeCustomers && (
+            <KnownCustomer
+              onPick={({ name, email, mobile_number, address }) =>
+                setForm({ ...form, name, email, mobile_number, address })
+              }
+            />
+          )}
           <div className="form-grid">
             <Field label="Full name" error={error("name")}>
               {(props) => (
