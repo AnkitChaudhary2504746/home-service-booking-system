@@ -225,16 +225,15 @@ def test_only_hashes_are_stored(db, booking, ask_code, exchange):
 # Rules for changes
 
 
-def test_customers_cannot_change_a_booking_shortly_before_it_starts(client, db, booking, log_in):
+def test_customers_cannot_change_a_booking_shortly_before_it_starts(client, booking, log_in):
     headers = log_in(booking)
-    soon = datetime.now(UTC) + timedelta(minutes=60)
-    db.execute(update(Booking).values(starts_at=soon, ends_at=soon + timedelta(hours=1)))
-    db.commit()
+    # The visit is less than a month away, so for this rule it starts soon.
+    client.patch(f"{ADMIN}/settings", json={"customer_change_notice_minutes": 43_200})
     move = {"starts_at": f"{TUESDAY}T09:00"}
 
     refused = client.post(url(booking, "/cancel"), headers=headers, json={})
     assert refused.status_code == 409
-    assert "120 minutes" in refused.json()["detail"]
+    assert "43200 minutes" in refused.json()["detail"]
     assert client.post(url(booking, "/reschedule"), headers=headers, json=move).status_code == 409
 
     # The limit is a business setting.

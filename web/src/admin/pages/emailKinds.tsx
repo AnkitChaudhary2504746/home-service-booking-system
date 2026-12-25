@@ -13,6 +13,10 @@ export const EMAIL_KINDS: Record<EmailKind, { label: string; when: string }> = {
     label: "New time needed",
     when: "Sent when the provider cannot come and nobody else is free at that time.",
   },
+  booking_time_stays: {
+    label: "Time stays",
+    when: "Sent after \"New time needed\", if we can come as planned after all.",
+  },
   access_code: {
     label: "Access code",
     when: "Sent when a customer opens one booking with its Booking ID.",

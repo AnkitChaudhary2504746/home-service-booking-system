@@ -101,7 +101,7 @@ export function NewBooking({ onClose, onCreated }: Props) {
           {serviceId ? (
             <SlotPicker
               key={serviceId}
-              serviceId={serviceId}
+              path={`/services/${serviceId}`}
               value={startsAt}
               onChange={setStartsAt}
               suggestions={suggestions}

@@ -17,7 +17,8 @@ import {
 import { Loaded } from "../../ui/parts";
 
 type Props = {
-  serviceId: number;
+  /** Where the free times come from: a service, or a booking that moves. */
+  path: string;
   /** The chosen moment, such as "2027-01-04T10:00". Empty when nothing is chosen. */
   value: string;
   onChange: (moment: string) => void;
@@ -28,11 +29,11 @@ type Props = {
 };
 
 /** Choose a day, then one of the times that are really free on it. */
-export function SlotPicker({ serviceId, value, onChange, suggestions = [], allowTyping }: Props) {
+export function SlotPicker({ path, value, onChange, suggestions = [], allowTyping }: Props) {
   const today = dayOf(nowIn(useSettings().timezone));
   const [day, setDay] = useState<Day>(value ? dayOf(value) : today);
   const [firstDay, setFirstDay] = useState<Day>(day < addDays(today, 7) ? today : day);
-  const slots = useGet<AvailableSlots>(`/services/${serviceId}/available-slots`, { date: day });
+  const slots = useGet<AvailableSlots>(`${path}/available-slots`, { date: day });
 
   const chosenDay = value && dayOf(value);
   const show = (next: Day) => {

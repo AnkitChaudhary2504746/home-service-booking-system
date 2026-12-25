@@ -19,11 +19,20 @@ STATUS = {
     "cancelled": "Cancelled",
 }
 ENDED = {"completed", "cancelled"}
+CHOOSE_NEW_TIME = (
+    "We are sorry: we can't come at this time any more. "
+    "Please choose a new time that suits you, or cancel the visit."
+)
+NOBODY_LEFT = (
+    "We are sorry: we can't come at this time any more, and we have nobody else for this service "
+    "at the moment. You don't need to do anything: we will contact you. "
+    "If you don't want to wait, you can cancel the visit."
+)
 
 
 def status_label(booking: api.Booking) -> str:
     if booking.needs_new_time:
-        return "New time needed"
+        return "New time needed" if booking.can_move else "On hold"
     return STATUS.get(booking.status, booking.status)
 
 
@@ -66,24 +75,24 @@ def _show_actions(booking: api.Booking, access: api.BookingAccess, business: api
         return
 
     if booking.needs_new_time:
-        st.warning(
-            "We are sorry: we can't come at this time any more. "
-            "Please choose a new time that suits you, or cancel the visit."
-        )
+        st.warning(CHOOSE_NEW_TIME if booking.can_move else NOBODY_LEFT)
         # Open the free times for them, but only once: they may prefer to cancel.
-        if not st.session_state.get("change_opened"):
+        if booking.can_move and not st.session_state.get("change_opened"):
             st.session_state["change_opened"] = True
             st.session_state["change_kind"] = "move"
-    st.subheader(
-        "When should we come instead?" if booking.needs_new_time else "Do your plans change?",
-        anchor=False,
-    )
+    if not booking.can_move and st.session_state.get("change_kind") == "move":
+        st.session_state["change_kind"] = None  # It was still possible a moment ago.
+    if booking.can_move:
+        st.subheader(
+            "When should we come instead?" if booking.needs_new_time else "Do your plans change?",
+            anchor=False,
+        )
     notice = business.customer_change_notice_minutes
     if notice and not booking.needs_new_time:
         st.markdown(f"You can move or cancel your visit until {duration(notice)} before it starts.")
     change = st.pills(
         "What do you want to do?",
-        ["move", "cancel"],
+        ["move", "cancel"] if booking.can_move else ["cancel"],
         format_func={"move": "Move it", "cancel": "Cancel it"}.get,
         key="change_kind",
         on_change=lambda: forget("change_problem"),
@@ -101,11 +110,12 @@ def _show_actions(booking: api.Booking, access: api.BookingAccess, business: api
 
 
 def _move(booking: api.Booking, access: api.BookingAccess, timezone: str) -> None:
-    try:
-        starts_at = choose_time("move", booking.service.id, timezone)
-    except api.ApiError:
-        st.info("This service is no longer offered. Please contact us to move your visit.")
-        return
+    starts_at = choose_time(
+        "move",
+        booking.service.id,
+        timezone,
+        lambda day: access.list_free_times(booking.reference, day),
+    )
     st.button(
         f"Move to {day_and_time(starts_at)}" if starts_at else "Choose a new time",
         key="change_move",

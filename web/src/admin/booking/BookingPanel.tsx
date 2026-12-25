@@ -83,13 +83,12 @@ export function BookingPanel({ reference, onClose }: Props) {
 }
 
 function ProviderAway({ booking }: { booking: BookingDetail }) {
-  const asked = booking.history.at(-1)?.action === "new_time_requested";
   return (
     <p className="note">
       <strong>{booking.provider.name} cannot come at this time.</strong>{" "}
-      {asked
+      {booking.customer_asked
         ? "Nobody else was free, so the customer got an email to choose a new time. You can also move it for them, or change the provider."
-        : "Change the provider, or move the booking."}
+        : "The customer does not know it yet. Change the provider, move the booking, or call them."}
     </p>
   );
 }
@@ -262,6 +261,8 @@ function describeEvent(event: BookingEvent): string {
       return `Given to ${event.provider.name}.`;
     case "new_time_requested":
       return "Nobody else was free. The customer was asked to choose a new time.";
+    case "new_time_not_needed":
+      return "We can come as planned. The customer was told that the time stays.";
     case "status_changed":
       return `Status set to ${STATUS[event.status].label.toLowerCase()}.`;
   }
@@ -343,7 +344,7 @@ function Move({ booking, path, onClose }: TaskProps) {
           customer gets an email.
         </p>
         <SlotPicker
-          serviceId={booking.service.id}
+          path={path}
           value={startsAt}
           onChange={setStartsAt}
           suggestions={suggestions}

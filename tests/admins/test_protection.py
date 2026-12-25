@@ -19,6 +19,7 @@ OPEN_TO_EVERYONE = {
     "POST /api/v1/bookings/{reference}/access-code",
     "POST /api/v1/bookings/{reference}/access-token",
     "GET /api/v1/bookings/{reference}",
+    "GET /api/v1/bookings/{reference}/available-slots",
     "POST /api/v1/bookings/{reference}/reschedule",
     "POST /api/v1/bookings/{reference}/cancel",
     # Customer login. Everything after it checks the customer's own token.
@@ -29,6 +30,7 @@ OPEN_TO_EVERYONE = {
     "PUT /api/v1/me/profile",
     "GET /api/v1/me/bookings",
     "GET /api/v1/me/bookings/{reference}",
+    "GET /api/v1/me/bookings/{reference}/available-slots",
     "POST /api/v1/me/bookings/{reference}/reschedule",
     "POST /api/v1/me/bookings/{reference}/cancel",
 }

@@ -8,6 +8,12 @@ from sqlalchemy.orm import Session
 from app.modules.catalog.models import Service
 from app.modules.providers.models import Provider
 
+# Requests that change or book a provider wait for each other. Others may still save rows that only
+# mention the provider, such as a line of a booking's history. With the stricter lock, two requests
+# could wait for each other forever: one has the colleague and writes about the provider who left,
+# the other has that provider and wants the colleague.
+LOCK = {"key_share": True}
+
 
 class ProviderRepository:
     def __init__(self, db: Session) -> None:
@@ -21,7 +27,7 @@ class ProviderRepository:
 
     def get_for_update(self, provider_id: int) -> Provider | None:
         """Lock the provider, so simultaneous edits wait for each other."""
-        return self._db.get(Provider, provider_id, with_for_update=True)
+        return self._db.get(Provider, provider_id, with_for_update=LOCK)
 
     def list_active(self) -> Sequence[Provider]:
         return self._db.scalars(
@@ -38,7 +44,9 @@ class ProviderRepository:
         )
         if lock:
             # Always locking in id order means two requests can never block each other forever.
-            query = query.with_for_update()
+            self._db.scalars(query.with_for_update(**LOCK)).all()
+            # Read again: while waiting for the lock, somebody may have taken the service away.
+            # The first query cannot see that, because the services are in another table.
         return self._db.scalars(query).all()
 
     def list(

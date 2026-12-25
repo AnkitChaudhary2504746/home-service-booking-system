@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { ArrowLeft, Mail, Phone } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
@@ -32,8 +33,9 @@ function ProviderScreen({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
   // Asked as soon as the question is open, so that nobody deactivates without knowing.
-  const jobs = useGet<JobHandover[]>(`${path}/deactivation-preview`, undefined, {
-    enabled: deactivating,
+  const jobs = useMutation({
+    mutationFn: () =>
+      api<JobHandover[]>("POST", `${path}/preview`, { body: { is_active: false } }),
   });
   const setActive = useSave(
     ({ is_active }: { is_active: boolean; jobs?: JobHandover[] }) =>
@@ -80,7 +82,10 @@ function ProviderScreen({ id }: { id: string }) {
               {canChange && <Button onClick={() => setEditing(true)}>Edit details</Button>}
               {canChange &&
                 (provider.is_active ? (
-                  <Button look="danger" onClick={() => setDeactivating(true)}>
+                  <Button look="danger" onClick={() => {
+                      setDeactivating(true);
+                      jobs.mutate();
+                    }}>
                     Deactivate
                   </Button>
                 ) : (
@@ -154,7 +159,7 @@ function ProviderScreen({ id }: { id: string }) {
               <Confirm
                 title={`Deactivate ${provider.name}?`}
                 confirm="Deactivate"
-                busy={setActive.isPending || jobs.isLoading}
+                busy={setActive.isPending || jobs.isPending}
                 error={setActive.error ?? jobs.error}
                 onConfirm={() => setActive.mutate({ is_active: false, jobs: jobs.data })}
                 onClose={() => setDeactivating(false)}

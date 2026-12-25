@@ -3,11 +3,13 @@ import { useState } from "react";
 import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave } from "../../api/hooks";
-import type { Page, Provider, Service } from "../../api/types";
+import type { JobHandover, Page, Provider, Service } from "../../api/types";
+import { count } from "../../lib/format";
 import { Dialog } from "../../ui/Dialog";
 import { Field, fieldError, Form } from "../../ui/Form";
 import { Button, Loaded } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
+import { HandoverDialog, resultOf, useHandover } from "../booking/handover";
 
 type Props = { provider?: Provider; onClose: () => void; onSaved: (provider: Provider) => void };
 
@@ -25,17 +27,31 @@ export function ProviderForm({ provider, onClose, onSaved }: Props) {
     enabled: canSeeServices,
   });
   const save = useSave(
-    () => {
+    (_: JobHandover[]) => {
       const skills = withSkill(form.skills, skill); // Typed, but not added with Enter yet.
       const body = { ...form, skills };
       return provider
         ? api<Provider>("PATCH", `/admin/providers/${provider.id}`, { body })
         : api<Provider>("POST", "/admin/providers", { body });
     },
-    (saved) => {
-      toast(provider ? "Changes saved." : `${saved.name} added. Now set the working hours.`);
+    (saved, handedOver) => {
+      toast(
+        provider
+          ? `Changes saved. ${resultOf(handedOver)}`.trim()
+          : `${saved.name} added. Now set the working hours.`,
+      );
       onSaved(saved);
     },
+  );
+  // Only a service that is taken away can leave jobs behind.
+  const { jobs, check, goBack } = useHandover(
+    () =>
+      provider
+        ? api<JobHandover[]>("POST", `/admin/providers/${provider.id}/preview`, {
+            body: { service_ids: form.service_ids },
+          })
+        : Promise.resolve([]),
+    save,
   );
   const input = (name: "name" | "mobile_number" | "email", label: string, type: string) => (
     <Field label={label} error={fieldError(save.error, name)} wide={name === "email"}>
@@ -50,6 +66,20 @@ export function ProviderForm({ provider, onClose, onSaved }: Props) {
     </Field>
   );
 
+  if (jobs.length > 0) {
+    return (
+      <HandoverDialog
+        title={`${count(jobs.length, "job")} for services they no longer do`}
+        jobs={jobs}
+        confirm="Save changes"
+        busy={save.isPending}
+        error={save.error}
+        onConfirm={() => save.mutate(jobs)}
+        onBack={goBack}
+      />
+    );
+  }
+
   return (
     <Dialog
       title={provider ? "Edit provider" : "Add provider"}
@@ -57,7 +87,7 @@ export function ProviderForm({ provider, onClose, onSaved }: Props) {
       footer={
         <>
           <Button onClick={onClose}>Close without saving</Button>
-          <Button look="main" type="submit" form="provider" busy={save.isPending}>
+          <Button look="main" type="submit" form="provider" busy={check.isPending || save.isPending}>
             {provider ? "Save changes" : "Add provider"}
           </Button>
         </>
@@ -66,8 +96,8 @@ export function ProviderForm({ provider, onClose, onSaved }: Props) {
       <Form
         id="provider"
         className="form form-grid"
-        onSubmit={() => save.mutate(undefined)}
-        error={save.error}
+        onSubmit={() => check.mutate()}
+        error={check.error ?? save.error}
       >
         {input("name", "Full name", "text")}
         {input("mobile_number", "Mobile number", "tel")}

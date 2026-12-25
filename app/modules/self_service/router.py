@@ -7,6 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.database import DbSession
 from app.core.schemas import CONFLICT, ErrorResponse
+from app.modules.availability.schemas import AvailableSlots, SlotDay
 from app.modules.bookings.router import TIME_UNAVAILABLE
 from app.modules.bookings.schemas import BookingConfirmation, BookingReference
 from app.modules.self_service.schemas import (
@@ -73,6 +74,18 @@ def get_my_booking(
     reference: BookingReference, my_booking: MyBooking, token: Token
 ) -> BookingConfirmation:
     return my_booking.get_booking(reference, token)
+
+
+@public_router.get(
+    "/available-slots",
+    response_model=AvailableSlots,
+    responses={**NO_ACCESS, **CONFLICT},
+)
+def list_my_slots(
+    reference: BookingReference, date: SlotDay, my_booking: MyBooking, token: Token
+) -> AvailableSlots:
+    """Times on one day to which this booking can move."""
+    return my_booking.list_available_slots(reference, token, date)
 
 
 @public_router.post(

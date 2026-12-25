@@ -70,20 +70,18 @@ def get_provider(provider_id: PathId, providers: Providers) -> Provider:
 def update_provider(provider_id: PathId, data: ProviderUpdate, planner: Planner) -> Provider:
     """Change any field. `service_ids` and `skills` replace the whole current list.
 
-    With `is_active: false`, their jobs go to a provider who is free at the same time. If nobody
-    is, the customer gets an email and chooses a new time.
+    With `is_active: false`, or without a service they have a job for, those jobs go to a provider
+    who is free at the same time. If nobody is, the customer gets an email and chooses a new time.
     """
     return planner.update_provider(provider_id, data)
 
 
-@admin_router.get(
-    "/{provider_id}/deactivation-preview",
-    response_model=list[JobHandover],
-    responses=NOT_FOUND,
-)
-def preview_deactivation(provider_id: PathId, planner: Planner) -> list[JobHandover]:
-    """What would happen to the jobs of this provider? Changes nothing."""
-    return planner.preview_deactivation(provider_id)
+@admin_router.post("/{provider_id}/preview", response_model=list[JobHandover], responses=NOT_FOUND)
+def preview_update(
+    provider_id: PathId, data: ProviderUpdate, planner: Planner
+) -> list[JobHandover]:
+    """What would this change do to the jobs of the provider? Saves nothing."""
+    return planner.preview_update(provider_id, data)
 
 
 @admin_router.post(
@@ -91,4 +89,4 @@ def preview_deactivation(provider_id: PathId, planner: Planner) -> list[JobHando
 )
 def solve_jobs(provider_id: PathId, planner: Planner) -> list[JobHandover]:
     """Look again for somebody who is free for the jobs that this provider cannot do."""
-    return planner.solve(provider_id)
+    return planner.settle(provider_id)

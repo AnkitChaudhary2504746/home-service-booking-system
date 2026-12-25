@@ -1,25 +1,27 @@
 """Choose a day and a free time. Used for a new booking and for moving one."""
 
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import streamlit as st
 
-from customer_site import api
 from customer_site.formatting import clock, day_and_time, long_day, short_day
 
 WEEK = timedelta(days=7)
 
 
-def choose_time(name: str, service_id: int, timezone: str) -> datetime | None:
-    """`name` keeps the choices of two pickers apart."""
+def choose_time(
+    name: str, service_id: int, timezone: str, load: Callable[[date], list[datetime]]
+) -> datetime | None:
+    """`name` keeps the choices of two pickers apart. `load` returns the free times of a day."""
     first_day = _today(timezone) + WEEK * st.session_state.get(f"{name}_week", 0)
     _week_buttons(name, first_day)
 
     free = {}
     for number in range(WEEK.days):
         day = first_day + timedelta(days=number)
-        if times := api.list_free_times(service_id, day):
+        if times := load(day):
             free[day] = times
     if not free:
         st.info("No free times in these 7 days. Try later days.")

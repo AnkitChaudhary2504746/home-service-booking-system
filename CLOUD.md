@@ -161,11 +161,15 @@ view, or can manage. A change counts at once.
 
 ### When a provider cannot come
 
-Add time off on the provider's page, or deactivate them. If they have jobs then, you first see what
-happens:
+Add time off on the provider's page, shorten their weekly hours, take a service away from them, or
+deactivate them. If that leaves jobs behind, you first see what happens:
 
 1. A provider who is free at the same time gets the job. Nothing changes for the customer.
 2. If nobody is free, the customer gets an email and chooses a new time on the booking page.
+3. If no other provider does this service at all, the customer is not asked, because there is no time
+   to choose from. Add the service to somebody, or cancel the booking.
+
+If the provider can come after all, customers who were asked get an email that the time stays.
 
 Until then, the booking is marked "Needs a new time", and **Today** reminds you of it.
 
@@ -284,7 +288,8 @@ customer login, except the two steps to log in.
 | GET, PUT | `/api/v1/admin/providers/{id}/working-hours` | View or replace the weekly hours |
 | GET, POST | `/api/v1/admin/providers/{id}/time-off` | List or add time off; jobs in it are handed over |
 | POST | `/api/v1/admin/providers/{id}/time-off/preview` | What would happen to the jobs in this time? |
-| GET | `/api/v1/admin/providers/{id}/deactivation-preview` | What would happen to all their jobs? |
+| POST | `/api/v1/admin/providers/{id}/preview` | What would a change, such as a deactivation, do to their jobs? |
+| POST | `/api/v1/admin/providers/{id}/working-hours/preview` | What would new hours do to their jobs? |
 | POST | `/api/v1/admin/providers/{id}/solve-jobs` | Look again for somebody who is free |
 | DELETE | `/api/v1/admin/providers/{id}/time-off/{time_off_id}` | Remove time off |
 | GET | `/api/v1/admin/services/{id}/available-providers` | Who is free at an exact time |
@@ -294,6 +299,7 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/admin/bookings` | List bookings; filter by status, day, customer, provider or service |
 | GET | `/api/v1/admin/bookings/{booking_id}` | One booking with its history |
 | POST | `/api/v1/admin/bookings/{booking_id}/status` | Change the status, including cancelling |
+| GET | `/api/v1/admin/bookings/{booking_id}/available-slots` | Times to which it can move |
 | POST | `/api/v1/admin/bookings/{booking_id}/reschedule` | Move to another time |
 | POST | `/api/v1/admin/bookings/{booking_id}/assign` | Give to another provider |
 | GET | `/api/v1/admin/emails` | The outbox; with local delivery, your test inbox |
@@ -311,6 +317,7 @@ customer login, except the two steps to log in.
 | POST | `/api/v1/bookings/{booking_id}/access-code` | Customers: get a code by email |
 | POST | `/api/v1/bookings/{booking_id}/access-token` | Customers: swap the code for an access token |
 | GET | `/api/v1/bookings/{booking_id}` | Customers: view their booking (token needed) |
+| GET | `/api/v1/bookings/{booking_id}/available-slots` | Customers: times to which it can move (token needed) |
 | POST | `/api/v1/bookings/{booking_id}/reschedule` | Customers: move it (token needed) |
 | POST | `/api/v1/bookings/{booking_id}/cancel` | Customers: cancel it (token needed) |
 | POST | `/api/v1/me/login-code` | Customers: get a login code by email |
@@ -320,6 +327,7 @@ customer login, except the two steps to log in.
 | PUT | `/api/v1/me/profile` | Customers: register, or change name, number and address |
 | GET | `/api/v1/me/bookings` | Customers: all their bookings, upcoming or past |
 | GET | `/api/v1/me/bookings/{booking_id}` | Customers: one of their bookings |
+| GET | `/api/v1/me/bookings/{booking_id}/available-slots` | Customers: times to which it can move |
 | POST | `/api/v1/me/bookings/{booking_id}/reschedule` | Customers: move it |
 | POST | `/api/v1/me/bookings/{booking_id}/cancel` | Customers: cancel it |
 

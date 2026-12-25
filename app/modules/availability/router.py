@@ -53,10 +53,25 @@ def get_working_hours(provider_id: PathId, availability: Availability) -> Weekly
     "/providers/{provider_id}/working-hours", response_model=WeeklySchedule, responses=NOT_FOUND
 )
 def set_working_hours(
-    provider_id: PathId, schedule: WeeklySchedule, availability: Availability
+    provider_id: PathId, schedule: WeeklySchedule, planner: Planner
 ) -> WeeklySchedule:
-    """Replace the whole week. Days that are not listed become days off."""
-    return availability.set_working_hours(provider_id, schedule)
+    """Replace the whole week. Days that are not listed become days off.
+
+    Jobs outside the new hours are handed over, as for time off.
+    """
+    return planner.set_working_hours(provider_id, schedule)
+
+
+@admin_router.post(
+    "/providers/{provider_id}/working-hours/preview",
+    response_model=list[JobHandover],
+    responses=NOT_FOUND,
+)
+def preview_working_hours(
+    provider_id: PathId, schedule: WeeklySchedule, planner: Planner
+) -> list[JobHandover]:
+    """What would happen to the jobs outside these hours? Saves nothing."""
+    return planner.preview_working_hours(provider_id, schedule)
 
 
 @admin_router.post(
@@ -103,8 +118,9 @@ def list_time_off(
     status_code=status.HTTP_204_NO_CONTENT,
     responses=NOT_FOUND,
 )
-def remove_time_off(provider_id: PathId, time_off_id: PathId, availability: Availability) -> None:
-    availability.remove_time_off(provider_id, time_off_id)
+def remove_time_off(provider_id: PathId, time_off_id: PathId, planner: Planner) -> None:
+    """Customers who were asked for a new time are told that we come as planned."""
+    planner.remove_time_off(provider_id, time_off_id)
 
 
 @admin_router.get("/provider-days", response_model=list[ProviderDay])

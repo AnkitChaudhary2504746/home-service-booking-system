@@ -57,7 +57,8 @@ def _show_list(
     refresh_when_changed(load, visits)
     if any(booking.needs_new_time for booking in visits["upcoming"][0]):
         st.warning(
-            "We can't come at the time of one of your visits. Please open it and choose a new time."
+            "We can't come at the time of one of your visits. "
+            "Please open it to see what you can do."
         )
     _section("upcoming", "Coming up", *visits["upcoming"], limits["upcoming"], business.currency)
     if not visits["upcoming"][0]:

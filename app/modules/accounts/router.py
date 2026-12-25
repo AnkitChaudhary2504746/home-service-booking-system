@@ -17,6 +17,7 @@ from app.modules.accounts.schemas import (
     ProfileUpdate,
 )
 from app.modules.accounts.service import AccountService
+from app.modules.availability.schemas import AvailableSlots, SlotDay
 from app.modules.bookings.router import TIME_UNAVAILABLE
 from app.modules.bookings.schemas import BookingConfirmation, BookingReference
 from app.modules.self_service.schemas import CustomerCancel, CustomerReschedule
@@ -104,6 +105,18 @@ def get_my_booking(
     reference: BookingReference, accounts: Accounts, token: Token
 ) -> BookingConfirmation:
     return accounts.get_booking(token, reference)
+
+
+@public_router.get(
+    "/bookings/{reference}/available-slots",
+    response_model=AvailableSlots,
+    responses={**LOGIN_REQUIRED, **NOT_FOUND, **CONFLICT},
+)
+def list_my_slots(
+    reference: BookingReference, date: SlotDay, accounts: Accounts, token: Token
+) -> AvailableSlots:
+    """Times on one day to which this booking can move."""
+    return accounts.list_available_slots(token, reference, date)
 
 
 @public_router.post(

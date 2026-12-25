@@ -113,9 +113,12 @@ class AvailabilityService:
             in_timezone(
                 TimeOffListed(
                     **TimeOffAdmin.model_validate(item).model_dump(),
-                    open_jobs=self._bookings.list_open_references(
-                        provider_id, item.starts_at, item.ends_at
-                    ),
+                    open_jobs=[
+                        job.reference
+                        for job in self._bookings.list_open(
+                            provider_id, item.starts_at, item.ends_at
+                        )
+                    ],
                 ),
                 timezone,
             )
@@ -159,7 +162,30 @@ class AvailabilityService:
     def list_available_slots(self, service_id: int, day: date) -> AvailableSlots:
         """Start times when at least one provider is free, for customers."""
         service = self._catalog.get_available_service(service_id)
-        slots = self._slots_of_any_provider(service_id, service.duration, day)
+        return self._describe_slots(
+            day, self._slots_of_any_provider(service_id, service.duration, day)
+        )
+
+    def list_slots_for_booking(
+        self, booking_id: int, service_id: int, period: TimeRange, day: date
+    ) -> AvailableSlots:
+        """Other times for an existing booking.
+
+        It keeps its length, even if the service takes longer today, and it can be moved even if
+        the service is no longer offered. Its own time does not count as taken.
+        """
+        slots = self._slots_of_any_provider(
+            service_id, period.end - period.start, day, ignore_booking_id=booking_id
+        )
+        return self._describe_slots(day, [slot for slot in slots if slot.start != period.start])
+
+    def can_be_done(self, service_id: int, *, without: int | None = None) -> bool:
+        """Does anybody with weekly hours do this service? `without` leaves one provider out."""
+        providers = self._providers.list_active_for_service(service_id)
+        others = [provider.id for provider in providers if provider.id != without]
+        return bool(self._availability.find_with_working_hours(others))
+
+    def _describe_slots(self, day: date, slots: Collection[TimeRange]) -> AvailableSlots:
         timezone = self._business.get_timezone()
         return in_timezone(
             AvailableSlots(
@@ -228,11 +254,15 @@ class AvailabilityService:
         return []
 
     def _slots_of_any_provider(
-        self, service_id: int, duration: timedelta, day: date
+        self,
+        service_id: int,
+        duration: timedelta,
+        day: date,
+        ignore_booking_id: int | None = None,
     ) -> list[TimeRange]:
         """Two providers free at the same time are one slot for the customer."""
         provider_ids = [p.id for p in self._providers.list_active_for_service(service_id)]
-        free = self._free_slots(provider_ids, duration, day)
+        free = self._free_slots(provider_ids, duration, day, ignore_booking_id)
         unique = {slot for slots in free.values() for slot in slots}
         return sorted(unique, key=lambda slot: slot.start)
 

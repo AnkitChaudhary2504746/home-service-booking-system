@@ -37,14 +37,17 @@ class BookingRepository:
     def get_for_update(self, reference: str) -> Booking | None:
         """Lock only the booking row, so simultaneous changes to it wait for each other.
 
+        The lock comes first and alone. In one query with the provider, a booking that gets
+        another provider while we wait would look as if it did not exist.
+
         The history is loaded now. Loading it later would send half-finished changes to the
         database too early, before the service layer is ready to handle a conflict.
         """
+        self._db.execute(select(Booking.id).where(Booking.reference == reference).with_for_update())
         return self._db.scalar(
             select(Booking)
             .where(Booking.reference == reference)
             .options(selectinload(Booking.history))
-            .with_for_update(of=Booking)
             .execution_options(populate_existing=True)
         )
 

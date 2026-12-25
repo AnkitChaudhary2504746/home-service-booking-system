@@ -44,17 +44,15 @@ class BookingSchedule:
         )
         return {provider_id: count for provider_id, count in rows}
 
-    def list_open_references(
+    def list_open(
         self, provider_id: int, start: datetime, end: datetime | None = None
-    ) -> list[str]:
-        """Booking IDs of jobs that have not started yet, in the order of their times."""
-        return list(
-            self._db.scalars(
-                select(Booking.reference)
-                .where(*self._takes_time([provider_id], start, end), Booking.status.in_(OPEN))
-                .order_by(Booking.starts_at, Booking.id)
-            )
-        )
+    ) -> Sequence[Booking]:
+        """Jobs that have not started yet, in the order of their times."""
+        return self._db.scalars(
+            select(Booking)
+            .where(*self._takes_time([provider_id], start, end), Booking.status.in_(OPEN))
+            .order_by(Booking.starts_at, Booking.id)
+        ).all()
 
     @staticmethod
     def _takes_time(provider_ids: Collection[int], start: datetime, end: datetime | None) -> tuple:

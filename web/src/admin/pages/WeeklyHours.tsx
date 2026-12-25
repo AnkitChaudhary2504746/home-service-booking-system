@@ -2,7 +2,8 @@ import { Coffee, Copy, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../api/client";
 import { useSave } from "../../api/hooks";
-import type { Weekday, WeeklySchedule } from "../../api/types";
+import type { JobHandover, Weekday, WeeklySchedule } from "../../api/types";
+import { count } from "../../lib/format";
 import { durationLabel } from "../../lib/time";
 import {
   addBreak,
@@ -18,6 +19,7 @@ import { UnsavedGuard } from "../../ui/Confirm";
 import { ErrorNote, Switch } from "../../ui/Form";
 import { Button } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
+import { HandoverDialog, resultOf, useHandover } from "../booking/handover";
 
 const USUAL: Hours[] = [{ start: "09:00", end: "18:00" }];
 const title = (day: Weekday) => day.charAt(0).toUpperCase() + day.slice(1);
@@ -30,12 +32,18 @@ export function WeeklyHours({ path, schedule, readOnly }: Props) {
   const week = edited ?? saved;
   const changed = JSON.stringify(week) !== JSON.stringify(saved);
   const hasProblem = WEEKDAYS.some((day) => problemWith(week[day]));
+  const body = { working_hours: toPeriods(week) };
   const save = useSave(
-    () => api<WeeklySchedule>("PUT", path, { body: { working_hours: toPeriods(week) } }),
-    () => {
+    (_: JobHandover[]) => api<WeeklySchedule>("PUT", path, { body }),
+    (_, handedOver) => {
       setEdited(null);
-      toast("Working hours saved.");
+      goBack();
+      toast(`Working hours saved. ${resultOf(handedOver)}`.trim());
     },
+  );
+  const { jobs, check, goBack } = useHandover(
+    () => api<JobHandover[]>("POST", `${path}/preview`, { body }),
+    save,
   );
   const change = (day: Weekday, hours: Hours[]) => setEdited({ ...week, [day]: hours });
   const copyToWorkingDays = (from: Weekday) => {
@@ -148,16 +156,27 @@ export function WeeklyHours({ path, schedule, readOnly }: Props) {
           );
         })}
       </ul>
-      <ErrorNote error={save.error} />
+      <ErrorNote error={check.error ?? save.error} />
+      {jobs.length > 0 && (
+        <HandoverDialog
+          title={`${count(jobs.length, "job")} outside the new hours`}
+          jobs={jobs}
+          confirm="Save hours"
+          busy={save.isPending}
+          error={save.error}
+          onConfirm={() => save.mutate(jobs)}
+          onBack={goBack}
+        />
+      )}
       {changed && (
         <div className="save-bar">
           <span>Not saved yet</span>
           <Button onClick={() => setEdited(null)}>Undo changes</Button>
           <Button
             look="main"
-            busy={save.isPending}
+            busy={check.isPending || save.isPending}
             disabled={hasProblem}
-            onClick={() => save.mutate(undefined)}
+            onClick={() => check.mutate()}
           >
             Save hours
           </Button>

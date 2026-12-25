@@ -55,5 +55,41 @@ def test_the_list_points_to_the_visit(page, client, send_provider_away):
 
     send_provider_away()
     page.run()
-    assert "choose a new time" in page.warning[0].value
+    assert "Please open it" in page.warning[0].value
     assert "New time needed" in text(page)
+
+
+def test_nobody_is_left_for_the_service(my_booking, client, provider):
+    client.patch(f"{ADMIN}/providers/{provider['id']}", json={"is_active": False})
+    my_booking.run()
+
+    assert "we will contact you" in my_booking.warning[0].value
+    assert "On hold" in text(my_booking)
+    # No empty calendar to search through, only the choice that really exists.
+    assert my_booking.pills(key="change_kind").options == ["Cancel it"]
+    assert not [pills for pills in my_booking.pills if pills.label == "Day"]
+
+    my_booking.pills(key="change_kind").set_value("cancel").run()
+    click(my_booking, "Cancel my visit")
+    assert "Your visit is cancelled." in text(my_booking)
+
+
+def test_it_happens_while_the_customer_is_choosing(my_booking, client, provider):
+    my_booking.pills(key="change_kind").set_value("move").run()
+    client.patch(f"{ADMIN}/providers/{provider['id']}", json={"is_active": False})
+    my_booking.run()
+    assert not my_booking.exception
+    assert "we will contact you" in my_booking.warning[0].value
+
+
+def test_a_visit_for_a_switched_off_service_can_still_move(my_booking, client, service):
+    client.patch(f"{ADMIN}/services/{service['id']}", json={"is_active": False})
+    my_booking.run()
+    my_booking.pills(key="change_kind").set_value("move").run()
+    while short_day(TUESDAY) not in day_choice(my_booking).options:
+        click(my_booking, "Later")
+    day_choice(my_booking).set_value(TUESDAY).run()
+    [times] = [pills for pills in my_booking.pills if pills.label.startswith("Free times")]
+    times.set_value(datetime.fromisoformat(f"{TUESDAY}T10:00:00+05:30")).run()
+    click(my_booking, "Move to")
+    assert "Your visit is moved." in text(my_booking)

@@ -1,9 +1,11 @@
 """Shape and validation of the data the availability API receives and returns."""
 
 from datetime import date, datetime, time
+from enum import StrEnum
 from itertools import pairwise
 from typing import Annotated, Self
 
+from fastapi import Query
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -33,6 +35,8 @@ def _check_sensible_year(value: datetime) -> datetime:
     return value
 
 
+# One local day, in the address of a request for free times.
+SlotDay = Annotated[date, Query(ge=FIRST_DAY, le=LAST_DAY, examples=["2027-01-04"])]
 LocalTime = Annotated[time, AfterValidator(_check_whole_local_minute)]
 Moment = Annotated[
     datetime,
@@ -115,16 +119,25 @@ class TimeOffListed(TimeOffAdmin):
     open_jobs: list[str] = Field(description="Booking IDs that still need another provider or time")
 
 
+class HandoverOutcome(StrEnum):
+    # A colleague does it at the same time.
+    GIVEN = "given"
+    # Nobody is free then. The customer got an email and chooses a new time.
+    ASKED = "asked"
+    # The same, but this email is switched off, so an admin has to tell the customer.
+    CALL = "call"
+    # No other provider does this service at all, so there is no time to choose from.
+    NOBODY = "nobody"
+
+
 class JobHandover(BaseModel):
     """What happens to a job whose provider cannot come."""
 
     reference: str
     service: str
     starts_at: datetime
-    new_provider: str | None = Field(
-        description="Who does it at the same time. Null: nobody is free, so the customer is asked "
-        "to choose a new time."
-    )
+    outcome: HandoverOutcome
+    new_provider: str | None = Field(description="Who does it at the same time, if it is given")
 
 
 class TimeOffCreated(TimeOffAdmin):

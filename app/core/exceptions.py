@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 
 class AppError(Exception):
@@ -59,6 +60,17 @@ async def _handle_invalid_request(_: Request, exc: RequestValidationError) -> JS
     )
 
 
+async def _handle_data_error(_: Request, exc: DataError) -> JSONResponse:
+    """PostgreSQL cannot store the invisible character number 0. Only programs send it."""
+    if "NUL" not in str(exc.orig):
+        raise exc  # A mistake of ours, which must stay visible.
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": "The text contains a character that cannot be saved"},
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _handle_invalid_request)
     app.add_exception_handler(AppError, _handle_app_error)
+    app.add_exception_handler(DataError, _handle_data_error)

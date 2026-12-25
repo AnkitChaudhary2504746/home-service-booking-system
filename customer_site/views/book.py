@@ -68,7 +68,9 @@ def show(business: api.Business, pages: Pages) -> None:
 
 def _choose_time(service: api.Service, timezone: str) -> datetime | None:
     try:
-        return choose_time("book", service.id, timezone)
+        return choose_time(
+            "book", service.id, timezone, lambda day: api.list_free_times(service.id, day)
+        )
     except api.ApiError:  # An admin switched it off in the moment since the list was loaded.
         st.info(NOT_OFFERED)
         return None

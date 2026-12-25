@@ -1,4 +1,3 @@
-import { useMutation } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../api/client";
@@ -8,10 +7,10 @@ import { count } from "../../lib/format";
 import { addDays, dayOf, nowIn, periodLabel } from "../../lib/time";
 import { Confirm } from "../../ui/Confirm";
 import { Dialog } from "../../ui/Dialog";
-import { ErrorNote, Field, fieldError, Form, Switch } from "../../ui/Form";
+import { Field, fieldError, Form, Switch } from "../../ui/Form";
 import { Button, Loaded, Tag } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
-import { Handovers, resultOf, SolveJobs } from "../booking/handover";
+import { HandoverDialog, resultOf, SolveJobs, useHandover } from "../booking/handover";
 
 /** `path` is the provider's address in the API. */
 export function TimeOffCard({
@@ -102,7 +101,8 @@ export function TimeOffCard({
         >
           <p>
             {periodLabel(removing.starts_at, removing.ends_at)}. Customers can book {name} in this
-            time again.
+            time again. Those who were asked to choose a new time get an email that we come as
+            planned.
           </p>
         </Confirm>
       )}
@@ -129,7 +129,6 @@ function TimeOffForm({
     end: "13:00",
     reason: "",
   });
-  const [jobs, setJobs] = useState<JobHandover[]>([]);
   const set = (part: Partial<typeof form>) => setForm({ ...form, ...part });
   const body = {
     starts_at: wholeDays ? `${form.firstDay}T00:00` : `${form.firstDay}T${form.start}`,
@@ -137,38 +136,31 @@ function TimeOffForm({
     reason: form.reason,
   };
   const save = useSave(
-    () => api<TimeOffCreated>("POST", `${path}/time-off`, { body }),
+    (_: JobHandover[]) => api<TimeOffCreated>("POST", `${path}/time-off`, { body }),
     (saved) => {
       toast(`Time off saved. ${resultOf(saved.jobs)}`.trim());
       onClose();
     },
   );
-  const check = useMutation({
-    mutationFn: () => api<JobHandover[]>("POST", `${path}/time-off/preview`, { body }),
-    onSuccess: (found) => (found.length > 0 ? setJobs(found) : save.mutate(undefined)),
-  });
+  const { jobs, check, goBack } = useHandover(
+    () => api<JobHandover[]>("POST", `${path}/time-off/preview`, { body }),
+    save,
+  );
   const error = check.error ?? save.error;
   const complete =
     form.firstDay && (wholeDays ? form.lastDay >= form.firstDay : form.end > form.start);
 
   if (jobs.length > 0) {
     return (
-      <Dialog
+      <HandoverDialog
         title={`${name} has ${count(jobs.length, "job")} in this time`}
-        onClose={onClose}
-        footer={
-          <>
-            <Button onClick={() => setJobs([])}>Go back</Button>
-            <Button look="main" busy={save.isPending} onClick={() => save.mutate(undefined)}>
-              Save time off
-            </Button>
-          </>
-        }
-      >
-        <p>When you save the time off, this happens:</p>
-        <Handovers jobs={jobs} />
-        <ErrorNote error={save.error} />
-      </Dialog>
+        jobs={jobs}
+        confirm="Save time off"
+        busy={save.isPending}
+        error={save.error}
+        onConfirm={() => save.mutate(jobs)}
+        onBack={goBack}
+      />
     );
   }
 

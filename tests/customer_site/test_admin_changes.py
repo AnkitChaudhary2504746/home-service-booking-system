@@ -8,6 +8,7 @@ from tests.customer_site.visitor import (
     bookings,
     choose_monday,
     click,
+    day_choice,
     fill_in,
     log_in,
     text,
@@ -105,7 +106,7 @@ def test_a_booked_visit_stays_when_its_service_is_switched_off(page, client, cha
 
     click(page, "Open BK-")
     page.pills(key="change_kind").set_value("move").run()
-    assert "This service is no longer offered. Please contact us" in text(page)
+    assert day_choice(page).options  # moving still works, see test_new_time.py
     page.pills(key="change_kind").set_value("cancel").run()
     click(page, "Cancel my visit")
     assert "Your visit is cancelled." in text(page)

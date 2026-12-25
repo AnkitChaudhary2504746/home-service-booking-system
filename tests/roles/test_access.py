@@ -28,6 +28,7 @@ AREAS = {
     "bookings": {
         "GET /bookings",
         "GET /bookings/{reference}",
+        "GET /bookings/{reference}/available-slots",
         "POST /bookings/{reference}/status",
         "POST /bookings/{reference}/reschedule",
         "POST /bookings/{reference}/assign",
@@ -50,7 +51,8 @@ AREAS = {
         "POST /providers/{provider_id}/time-off",
         "DELETE /providers/{provider_id}/time-off/{time_off_id}",
         "POST /providers/{provider_id}/time-off/preview",
-        "GET /providers/{provider_id}/deactivation-preview",
+        "POST /providers/{provider_id}/preview",
+        "POST /providers/{provider_id}/working-hours/preview",
         "POST /providers/{provider_id}/solve-jobs",
         "GET /provider-days",
     },

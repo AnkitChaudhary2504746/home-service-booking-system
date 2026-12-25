@@ -44,14 +44,15 @@ class NotificationService:
         recipient: str,
         values: Mapping[str, str],
         booking_reference: str = "",
-    ) -> None:
+    ) -> bool:
         """Add an email to the outbox, as part of the caller's transaction.
 
         This does not commit: the email is saved together with the change it is about.
+        Returns False if an admin has switched this kind of email off.
         """
         template = self._notifications.get_template(kind)
         if not template.is_active:
-            return
+            return False
         values = {**values, "company": self._business.get_settings().company_name}
         self._notifications.add_email(
             Email(
@@ -63,6 +64,10 @@ class NotificationService:
                 body=fill_in(template.body, values),
             )
         )
+        return True
+
+    def is_switched_on(self, kind: EmailKind) -> bool:
+        return self._notifications.get_template(kind).is_active
 
     def deliver_next(self, send: Sender) -> bool:
         """Send one waiting email. Returns False when there is nothing to send."""

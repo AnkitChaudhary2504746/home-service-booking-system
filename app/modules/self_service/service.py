@@ -1,12 +1,13 @@
 """Business rules for customers who manage their own booking. Knows nothing about HTTP."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from app.core.access_codes import CODE_VALID_FOR, hash_secret, may_send_code
 from app.core.exceptions import ForbiddenError, NotAuthenticatedError, NotFoundError
 from app.core.schemas import in_timezone
+from app.modules.availability.schemas import AvailableSlots
 from app.modules.bookings.models import Booking
 from app.modules.bookings.schemas import BookingConfirmation
 from app.modules.bookings.service import BookingService
@@ -84,6 +85,10 @@ class SelfService:
     def get_booking(self, reference: str, token: str | None) -> BookingConfirmation:
         self._require_access(reference, token)
         return self._bookings.describe_for_customer(self._bookings.get_booking(reference))
+
+    def list_available_slots(self, reference: str, token: str | None, day: date) -> AvailableSlots:
+        self._require_access(reference, token)
+        return self._bookings.list_available_slots(reference, day)
 
     def reschedule(
         self, reference: str, token: str | None, data: CustomerReschedule

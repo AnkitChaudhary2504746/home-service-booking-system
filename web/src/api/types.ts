@@ -33,6 +33,7 @@ export type Weekday = Schemas["Weekday"];
 export type WeeklySchedule = Schemas["WeeklySchedule"];
 export type WorkingPeriod = Schemas["WorkingPeriod"];
 
+export type HandoverOutcome = Schemas["HandoverOutcome"];
 export type JobHandover = Schemas["JobHandover"];
 
 export type Page<Item> = { items: Item[]; total: number; limit: number; offset: number };

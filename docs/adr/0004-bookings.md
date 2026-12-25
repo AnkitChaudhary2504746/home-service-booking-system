@@ -82,6 +82,10 @@ forgotten in new code, and a constraint alone cannot pick the next free provider
 - **History:** every change adds a `booking_events` row, and rows are never edited.
 - **Bookings never block time off or deactivation.** A sick provider must be marked away at once.
   ADR-0011 describes what happens to the jobs.
+- **Rules for the locks,** so that simultaneous requests never lose a job or wait for each other
+  forever: lock the booking first and alone, then the providers in the order of their ids. Read what
+  belongs to them only after that. Provider locks are `FOR NO KEY UPDATE`, so a line of the history
+  can mention a provider whom somebody else has locked.
 - **Module direction:** `bookings` uses `availability`. Availability needs booked times too, and
   reads them from the small read-only `bookings/schedule.py`, which depends on nothing else.
 

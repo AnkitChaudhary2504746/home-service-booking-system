@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import commit_or_conflict
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.schemas import in_timezone
-from app.modules.availability.schemas import JobHandover
+from app.modules.availability.schemas import AvailableSlots, HandoverOutcome, JobHandover
 from app.modules.availability.service import AvailabilityService
 from app.modules.availability.slots import TimeRange, to_moment, to_utc
 from app.modules.bookings.models import (
@@ -181,48 +181,78 @@ class BookingService:
             raise ConflictError("This provider is not free at the time of the booking")
 
         status_changes = booking.status != BookingStatus.ASSIGNED
+        asked = booking.customer_asked
         booking.provider = provider
         booking.status = BookingStatus.ASSIGNED
         self._record(booking, BookingAction.PROVIDER_CHANGED, data.note)
         # Customers are not told who is coming, so a new provider alone is not news to them.
-        if status_changes:
+        if asked:
+            self._notify(booking, EmailKind.BOOKING_TIME_STAYS)
+        elif status_changes:
             self._notify_status(booking)
         self._commit()
         return self._describe(booking)
 
     # When the provider cannot come
 
-    def hand_over(self, reference: str) -> JobHandover | None:
-        """Give the job to somebody who is free at the same time, or ask the customer to move it.
+    def settle(self, reference: str) -> JobHandover | None:
+        """Make sure that somebody comes, or that the customer knows about it.
 
-        Returns None if there is nothing to do, because it was changed in the meantime.
+        Gives the job to somebody who is free at the same time. If nobody is, the customer is asked
+        to choose a new time. If the provider can come after all, a customer who was asked gets
+        the all-clear. Returns None if the provider can do the job.
         """
         booking = self.lock_booking(reference)
         if not booking.needs_new_time:
-            self._db.rollback()
+            if booking.status in OPEN and booking.customer_asked:
+                self._record(booking, BookingAction.NEW_TIME_NOT_NEEDED)
+                self._notify(booking, EmailKind.BOOKING_TIME_STAYS)
+            self._commit()
             return None
+
         note = f"{booking.provider.name} cannot come at this time"
+        asked = booking.customer_asked
         replacement = self._find_replacement(booking, lock=True)
         if replacement:
+            outcome = HandoverOutcome.GIVEN
             booking.provider = replacement
             self._record(booking, BookingAction.PROVIDER_CHANGED, note)
-        elif booking.history[-1].action != BookingAction.NEW_TIME_REQUESTED:
-            # Asked once is enough, however often an admin tries again.
+            if asked:
+                self._notify(booking, EmailKind.BOOKING_TIME_STAYS)
+        elif not self._availability.can_be_done(booking.service_id):
+            outcome = HandoverOutcome.NOBODY
+        elif asked:  # Once is enough, however often an admin tries again.
+            outcome = HandoverOutcome.ASKED
+        elif self._notify(booking, EmailKind.BOOKING_NEW_TIME_NEEDED):
+            outcome = HandoverOutcome.ASKED
             self._record(booking, BookingAction.NEW_TIME_REQUESTED, note)
-            self._notify(booking, EmailKind.BOOKING_NEW_TIME_NEEDED)
+        else:
+            outcome = HandoverOutcome.CALL
         self._commit()
-        return self._describe_handover(booking, replacement)
+        return self._describe_handover(booking, outcome, replacement)
 
-    def preview_handovers(self, references: Iterable[str]) -> list[JobHandover]:
-        """What `hand_over` would do with these jobs, one after the other. Changes nothing."""
+    def preview_handovers(
+        self, bookings: Iterable[Booking], *, without: int | None = None
+    ) -> list[JobHandover]:
+        """What `settle` would do with these jobs, one after the other. Changes nothing.
+
+        `without` is a provider who will not do these services any more.
+        """
         handovers = []
         given: dict[int, list[TimeRange]] = defaultdict(list)
-        for reference in references:
-            booking = self._bookings.get(reference)
+        email_works = self._notifications.is_switched_on(EmailKind.BOOKING_NEW_TIME_NEEDED)
+        for booking in bookings:
             replacement = self._find_replacement(booking, given=given)
             if replacement:
+                outcome = HandoverOutcome.GIVEN
                 given[replacement.id].append(TimeRange(booking.starts_at, booking.ends_at))
-            handovers.append(self._describe_handover(booking, replacement))
+            elif not self._availability.can_be_done(booking.service_id, without=without):
+                outcome = HandoverOutcome.NOBODY
+            elif email_works or booking.customer_asked:
+                outcome = HandoverOutcome.ASKED
+            else:
+                outcome = HandoverOutcome.CALL
+            handovers.append(self._describe_handover(booking, outcome, replacement))
         return handovers
 
     def _find_replacement(
@@ -244,12 +274,15 @@ class BookingService:
         ]
         return self._choose_least_busy(free, booking.starts_at, given) if free else None
 
-    def _describe_handover(self, booking: Booking, provider: Provider | None) -> JobHandover:
+    def _describe_handover(
+        self, booking: Booking, outcome: HandoverOutcome, provider: Provider | None
+    ) -> JobHandover:
         return in_timezone(
             JobHandover(
                 reference=booking.reference,
                 service=booking.service.name,
                 starts_at=booking.starts_at,
+                outcome=outcome,
                 new_provider=provider.name if provider else None,
             ),
             self._business.get_timezone(),
@@ -313,8 +346,24 @@ class BookingService:
     def describe_for_customer(self, booking: Booking | BookingDetail) -> BookingConfirmation:
         facts = {name: getattr(booking, name) for name in BookingFacts.model_fields}
         can_change = booking.status in OPEN and not self._is_too_late(booking)
+        # Only then is it possible that nobody is left. Otherwise, the provider still does it.
+        can_move = can_change and (
+            not booking.needs_new_time or self._availability.can_be_done(booking.service.id)
+        )
         return in_timezone(
-            BookingConfirmation(**facts, can_change=can_change), self._business.get_timezone()
+            BookingConfirmation(**facts, can_change=can_change, can_move=can_move),
+            self._business.get_timezone(),
+        )
+
+    def list_available_slots(self, reference: str, day: date) -> AvailableSlots:
+        """Times to which this booking can move."""
+        booking = self._bookings.get(reference)
+        if booking is None:
+            raise NotFoundError("Booking not found")
+        self._require_open(booking)
+        period = TimeRange(booking.starts_at, booking.ends_at)
+        return self._availability.list_slots_for_booking(
+            booking.id, booking.service_id, period, day
         )
 
     # Helpers
@@ -407,13 +456,16 @@ class BookingService:
             EmailKind.BOOKING_CANCELLED if cancelled else EmailKind.BOOKING_STATUS_CHANGED,
         )
 
-    def _notify(self, booking: Booking, kind: EmailKind) -> None:
-        """Put an email in the outbox. It is saved, or undone, together with the booking."""
+    def _notify(self, booking: Booking, kind: EmailKind) -> bool:
+        """Put an email in the outbox. It is saved, or undone, together with the booking.
+
+        Returns False if this kind of email is switched off.
+        """
         # Reading the template must not push the unfinished booking to the database yet:
         # conflicts are handled in _commit().
         with self._db.no_autoflush:
             starts_at = booking.starts_at.astimezone(self._business.get_timezone())
-            self._notifications.queue(
+            return self._notifications.queue(
                 kind,
                 recipient=booking.customer.email,
                 booking_reference=booking.reference,

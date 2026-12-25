@@ -192,6 +192,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bookings/{reference}/available-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Slots
+         * @description Times on one day to which this booking can move.
+         */
+        get: operations["list_my_slots_api_v1_bookings__reference__available_slots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bookings/{reference}/reschedule": {
         parameters: {
             query?: never;
@@ -357,6 +377,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/bookings/{reference}/available-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Slots
+         * @description Times on one day to which this booking can move.
+         */
+        get: operations["list_my_slots_api_v1_me_bookings__reference__available_slots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/bookings/{reference}/reschedule": {
         parameters: {
             query?: never;
@@ -478,6 +518,26 @@ export interface paths {
         };
         /** List Bookings */
         get: operations["list_bookings_api_v1_admin_bookings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/bookings/{reference}/available-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Slots
+         * @description Times on one day to which this booking can move.
+         */
+        get: operations["list_slots_api_v1_admin_bookings__reference__available_slots_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -664,26 +724,26 @@ export interface paths {
          * Update Provider
          * @description Change any field. `service_ids` and `skills` replace the whole current list.
          *
-         *     With `is_active: false`, their jobs go to a provider who is free at the same time. If nobody
-         *     is, the customer gets an email and chooses a new time.
+         *     With `is_active: false`, or without a service they have a job for, those jobs go to a provider
+         *     who is free at the same time. If nobody is, the customer gets an email and chooses a new time.
          */
         patch: operations["update_provider_api_v1_admin_providers__provider_id__patch"];
         trace?: never;
     };
-    "/api/v1/admin/providers/{provider_id}/deactivation-preview": {
+    "/api/v1/admin/providers/{provider_id}/preview": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Preview Deactivation
-         * @description What would happen to the jobs of this provider? Changes nothing.
-         */
-        get: operations["preview_deactivation_api_v1_admin_providers__provider_id__deactivation_preview_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Preview Update
+         * @description What would this change do to the jobs of the provider? Saves nothing.
+         */
+        post: operations["preview_update_api_v1_admin_providers__provider_id__preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -722,9 +782,31 @@ export interface paths {
         /**
          * Set Working Hours
          * @description Replace the whole week. Days that are not listed become days off.
+         *
+         *     Jobs outside the new hours are handed over, as for time off.
          */
         put: operations["set_working_hours_api_v1_admin_providers__provider_id__working_hours_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/providers/{provider_id}/working-hours/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Working Hours
+         * @description What would happen to the jobs outside these hours? Saves nothing.
+         */
+        post: operations["preview_working_hours_api_v1_admin_providers__provider_id__working_hours_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -785,7 +867,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Time Off */
+        /**
+         * Remove Time Off
+         * @description Customers who were asked for a new time are told that we come as planned.
+         */
         delete: operations["remove_time_off_api_v1_admin_providers__provider_id__time_off__time_off_id__delete"];
         options?: never;
         head?: never;
@@ -1274,7 +1359,7 @@ export interface components {
          * BookingAction
          * @enum {string}
          */
-        BookingAction: "created" | "status_changed" | "rescheduled" | "provider_changed" | "new_time_requested";
+        BookingAction: "created" | "status_changed" | "rescheduled" | "provider_changed" | "new_time_requested" | "new_time_not_needed";
         /** BookingAdmin */
         BookingAdmin: {
             /** Reference */
@@ -1374,6 +1459,11 @@ export interface components {
              * @description May the customer still move or cancel it?
              */
             can_change: boolean;
+            /**
+             * Can Move
+             * @description False if nobody does this service any more
+             */
+            can_move: boolean;
         };
         /**
          * BookingCreate
@@ -1465,6 +1555,11 @@ export interface components {
             updated_at: string;
             /** History */
             history: components["schemas"]["BookingEventAdmin"][];
+            /**
+             * Customer Asked
+             * @description Waiting for the customer to choose a new time
+             */
+            customer_asked: boolean;
         };
         /** BookingEventAdmin */
         BookingEventAdmin: {
@@ -1790,7 +1885,7 @@ export interface components {
          * EmailKind
          * @enum {string}
          */
-        EmailKind: "booking_created" | "booking_rescheduled" | "booking_cancelled" | "booking_status_changed" | "booking_new_time_needed" | "access_code" | "login_code";
+        EmailKind: "booking_created" | "booking_rescheduled" | "booking_cancelled" | "booking_status_changed" | "booking_new_time_needed" | "booking_time_stays" | "access_code" | "login_code";
         /**
          * EmailStatus
          * @enum {string}
@@ -1833,6 +1928,11 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * HandoverOutcome
+         * @enum {string}
+         */
+        HandoverOutcome: "given" | "asked" | "call" | "nobody";
+        /**
          * JobHandover
          * @description What happens to a job whose provider cannot come.
          */
@@ -1846,9 +1946,10 @@ export interface components {
              * Format: date-time
              */
             starts_at: string;
+            outcome: components["schemas"]["HandoverOutcome"];
             /**
              * New Provider
-             * @description Who does it at the same time. Null: nobody is free, so the customer is asked to choose a new time.
+             * @description Who does it at the same time, if it is given
              */
             new_provider: string | null;
         };
@@ -2935,6 +3036,58 @@ export interface operations {
             };
         };
     };
+    list_my_slots_api_v1_bookings__reference__available_slots_get: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: never;
+            path: {
+                /** @description Booking ID */
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableSlots"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reschedule_my_booking_api_v1_bookings__reference__reschedule_post: {
         parameters: {
             query?: never;
@@ -3318,6 +3471,67 @@ export interface operations {
             };
         };
     };
+    list_my_slots_api_v1_me_bookings__reference__available_slots_get: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: never;
+            path: {
+                /** @description Booking ID */
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableSlots"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reschedule_my_booking_api_v1_me_bookings__reference__reschedule_post: {
         parameters: {
             query?: never;
@@ -3674,6 +3888,76 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_slots_api_v1_admin_bookings__reference__available_slots_get: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: never;
+            path: {
+                /** @description Booking ID */
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableSlots"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4522,7 +4806,7 @@ export interface operations {
             };
         };
     };
-    preview_deactivation_api_v1_admin_providers__provider_id__deactivation_preview_get: {
+    preview_update_api_v1_admin_providers__provider_id__preview_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4531,7 +4815,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4718,6 +5006,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WeeklySchedule"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_working_hours_api_v1_admin_providers__provider_id__working_hours_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklySchedule"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobHandover"][];
                 };
             };
             /** @description Unauthorized */

@@ -1,6 +1,6 @@
 """Business rules for customers who log in. Knows nothing about HTTP."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from app.modules.accounts.schemas import (
     Profile,
     ProfileUpdate,
 )
+from app.modules.availability.schemas import AvailableSlots
 from app.modules.bookings.schemas import BookingConfirmation
 from app.modules.bookings.service import BookingService
 from app.modules.business.service import BusinessSettingsService
@@ -116,6 +117,10 @@ class AccountService:
         if customer is None or booking.customer.id != customer.id:
             raise NotFoundError("Booking not found")
         return self._bookings.describe_for_customer(booking)
+
+    def list_available_slots(self, token: str | None, reference: str, day: date) -> AvailableSlots:
+        self.get_booking(token, reference)
+        return self._bookings.list_available_slots(reference, day)
 
     def reschedule(
         self, token: str | None, reference: str, data: CustomerReschedule

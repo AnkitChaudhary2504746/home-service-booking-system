@@ -113,6 +113,7 @@ class BookingConfirmation(BookingFacts):
     """What customers see. The provider and the history, with its internal notes, stay out."""
 
     can_change: bool = Field(description="May the customer still move or cancel it?")
+    can_move: bool = Field(description="False if nobody does this service any more")
 
 
 class BookingAdmin(BookingFacts):
@@ -135,6 +136,7 @@ class BookingEventAdmin(BaseModel):
 
 class BookingDetail(BookingAdmin):
     history: list[BookingEventAdmin]
+    customer_asked: bool = Field(description="Waiting for the customer to choose a new time")
 
 
 class TimeUnavailableResponse(ErrorResponse):

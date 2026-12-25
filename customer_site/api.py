@@ -69,6 +69,7 @@ class Booking(BaseModel):
     issue_description: str
     price: Decimal
     can_change: bool
+    can_move: bool  # false if nobody does this service any more
     needs_new_time: bool  # we cannot come at this time any more
 
 
@@ -101,8 +102,7 @@ def list_services() -> list[Service]:
 
 
 def list_free_times(service_id: int, day: date) -> list[datetime]:
-    answer = _call("GET", f"/services/{service_id}/available-slots", params={"date": str(day)})
-    return [datetime.fromisoformat(slot["starts_at"]) for slot in answer["slots"]]
+    return _list_slots(f"/services/{service_id}", day)
 
 
 def create_booking(form: dict[str, Any]) -> Booking:
@@ -118,6 +118,10 @@ class BookingAccess:
 
     def get(self, reference: str) -> Booking:
         return Booking(**_call("GET", f"{self._path}/{reference}", token=self._token))
+
+    def list_free_times(self, reference: str, day: date) -> list[datetime]:
+        """Times to which this booking can move."""
+        return _list_slots(f"{self._path}/{reference}", day, self._token)
 
     def move(self, reference: str, starts_at: datetime) -> Booking:
         return self._change(reference, "reschedule", {"starts_at": starts_at.isoformat()})
@@ -182,6 +186,11 @@ def my_bookings(token: str) -> BookingAccess:
 def get_client() -> httpx.Client:
     """One client for all visitors, so that connections are reused."""
     return httpx.Client(base_url=get_settings().base_url, timeout=15)
+
+
+def _list_slots(path: str, day: date, token: str | None = None) -> list[datetime]:
+    answer = _call("GET", f"{path}/available-slots", params={"date": str(day)}, token=token)
+    return [datetime.fromisoformat(slot["starts_at"]) for slot in answer["slots"]]
 
 
 def _call(method: str, path: str, *, token: str | None = None, **request: Any) -> Any:

@@ -9,6 +9,11 @@ from tests.helpers import ADMIN, MONDAY, TUESDAY, period
 
 URL = f"{ADMIN}/bookings"
 ASKED = "booking_new_time_needed"
+ALL_CLEAR = "booking_time_stays"
+
+
+def kinds(emails):
+    return [email["kind"] for email in emails()]
 
 
 @pytest.fixture(autouse=True)
@@ -220,9 +225,9 @@ def test_deactivating_hands_over_every_job(
     given = book()
     asked = book(starts_at=f"{TUESDAY}T10:00", email="tuesday@example.com")
     add_colleague()  # works on Mondays only
-    url = f"{ADMIN}/providers/{provider['id']}/deactivation-preview"
+    url = f"{ADMIN}/providers/{provider['id']}/preview"
 
-    preview = client.get(url).json()
+    preview = client.post(url, json={"is_active": False}).json()
     assert [(job["reference"], job["new_provider"]) for job in preview] == [
         (given["reference"], "Colleague"),
         (asked["reference"], None),
@@ -263,4 +268,219 @@ def test_other_changes_to_a_provider_leave_the_jobs_alone(client, book, provider
     client.patch(f"{ADMIN}/providers/{provider['id']}", json={"name": "New Name"})
     after = detail(booking)
     assert (after["provider"]["name"], after["needs_new_time"]) == ("New Name", False)
-    assert client.get(f"{ADMIN}/providers/999999/deactivation-preview").status_code == 404
+    assert client.post(f"{ADMIN}/providers/999999/preview", json={}).status_code == 404
+
+
+# Nobody left, and customers who must not be forgotten
+
+
+def test_nobody_is_asked_to_choose_from_no_times(client, book, provider, detail, emails):
+    booking = book()
+    url = f"{ADMIN}/providers/{provider['id']}"
+    stop = {"is_active": False}
+    assert client.post(f"{url}/preview", json=stop).json()[0]["outcome"] == "nobody"
+
+    client.patch(url, json=stop)
+
+    after = detail(booking)
+    assert (after["needs_new_time"], after["customer_asked"]) == (True, False)
+    assert ASKED not in kinds(emails)
+    assert client.post(f"{url}/solve-jobs").json()[0]["outcome"] == "nobody"
+
+
+def test_the_customer_is_asked_as_soon_as_somebody_does_the_service(
+    client, book, provider, add_colleague, detail, emails
+):
+    booking = book()
+    url = f"{ADMIN}/providers/{provider['id']}"
+    client.patch(url, json={"is_active": False})
+
+    add_colleague(end="09:30")  # does the service, but not at the time of the booking
+    assert client.post(f"{url}/solve-jobs").json()[0]["outcome"] == "asked"
+    assert detail(booking)["customer_asked"] is True
+    assert kinds(emails).count(ASKED) == 1
+
+
+def test_a_customer_who_was_asked_gets_the_all_clear(
+    client, book, provider, take_monday_off, detail, emails
+):
+    booking = book()
+    time_off = take_monday_off()
+    remove = f"{ADMIN}/providers/{provider['id']}/time-off/{time_off['id']}"
+
+    client.delete(remove)
+
+    assert kinds(emails) == ["booking_created", ASKED, ALL_CLEAR]
+    assert "10:00 AM" in emails()[-1]["body"]
+    after = detail(booking)
+    assert (after["needs_new_time"], after["customer_asked"]) == (False, False)
+    assert after["history"][-1]["action"] == "new_time_not_needed"
+
+
+def test_the_customer_is_asked_again_for_new_time_off(
+    client, book, provider, take_monday_off, detail, emails
+):
+    booking = book()
+    time_off = take_monday_off()
+    client.delete(f"{ADMIN}/providers/{provider['id']}/time-off/{time_off['id']}")
+    take_monday_off()
+    assert kinds(emails) == ["booking_created", ASKED, ALL_CLEAR, ASKED]
+    assert detail(booking)["customer_asked"] is True
+
+
+def test_the_all_clear_is_only_for_those_who_were_asked(
+    client, book, provider, add_time_off, add_colleague, emails
+):
+    book()
+    add_colleague()
+    time_off = add_time_off(provider, f"{MONDAY}T00:00", f"{TUESDAY}T00:00")
+    client.delete(f"{ADMIN}/providers/{provider['id']}/time-off/{time_off['id']}")
+    client.patch(f"{ADMIN}/providers/{provider['id']}", json={"is_active": True})
+    assert kinds(emails) == ["booking_created"]
+
+
+@pytest.mark.parametrize("by_hand", [True, False])
+def test_a_colleague_found_later_also_gives_the_all_clear(
+    client, book, provider, take_monday_off, add_colleague, detail, emails, by_hand
+):
+    booking = book()
+    take_monday_off()
+    colleague = add_colleague()
+
+    if by_hand:
+        body = {"provider_id": colleague["id"]}
+        assert client.post(f"{URL}/{booking['reference']}/assign", json=body).status_code == 200
+    else:
+        client.post(f"{ADMIN}/providers/{provider['id']}/solve-jobs")
+
+    assert kinds(emails) == ["booking_created", ASKED, ALL_CLEAR]
+    assert detail(booking)["customer_asked"] is False
+
+
+def test_another_status_does_not_ask_twice(client, book, provider, take_monday_off, emails):
+    booking = book()
+    take_monday_off()
+    client.post(f"{URL}/{booking['reference']}/status", json={"status": "confirmed"})
+    client.post(f"{ADMIN}/providers/{provider['id']}/solve-jobs")
+    assert kinds(emails).count(ASKED) == 1
+
+
+def test_if_the_email_is_off_the_admin_has_to_call(
+    client, book, provider, take_monday_off, detail, emails
+):
+    template = f"{ADMIN}/email-templates/{ASKED}"
+    client.patch(template, json={"is_active": False})
+    booking = book()
+
+    assert take_monday_off()["jobs"][0]["outcome"] == "call"
+    assert detail(booking)["customer_asked"] is False
+    assert detail(booking)["history"][-1]["action"] == "created"
+
+    client.patch(template, json={"is_active": True})
+    solved = client.post(f"{ADMIN}/providers/{provider['id']}/solve-jobs").json()
+    assert solved[0]["outcome"] == "asked"
+    assert kinds(emails)[-1] == ASKED
+
+
+# Shorter hours, and services they no longer do
+
+
+def test_shorter_hours_hand_over_the_jobs_outside_them(
+    client, book, provider, add_colleague, detail
+):
+    inside = book(starts_at=f"{MONDAY}T09:00")
+    late = book(starts_at=f"{MONDAY}T15:00", email="late@example.com")
+    other_day = book(starts_at=f"{TUESDAY}T10:00", email="tuesday@example.com")
+    add_colleague()
+    url = f"{ADMIN}/providers/{provider['id']}/working-hours"
+    shorter = {"working_hours": [period("monday", "09:00", "12:00")]}
+
+    preview = client.post(f"{url}/preview", json=shorter)
+
+    assert [(job["reference"], job["outcome"]) for job in preview.json()] == [
+        (late["reference"], "given"),
+        (other_day["reference"], "asked"),
+    ]
+    assert detail(late)["provider"]["name"] == "Test Provider"
+
+    assert client.put(url, json=shorter).status_code == 200
+    assert detail(inside)["provider"]["name"] == "Test Provider"
+    assert detail(inside)["needs_new_time"] is False
+    assert detail(late)["provider"]["name"] == "Colleague"
+    assert detail(other_day)["needs_new_time"] is True
+
+    # The usual hours again: that customer can keep the time.
+    usual = [period("monday", "09:00", "18:00"), period("tuesday", "09:00", "18:00")]
+    client.put(url, json={"working_hours": usual})
+    assert detail(other_day)["needs_new_time"] is False
+
+
+def test_longer_hours_change_nothing(client, book, provider, emails):
+    book()
+    longer = {"working_hours": [period("monday", "07:00", "20:00")]}
+    url = f"{ADMIN}/providers/{provider['id']}/working-hours"
+    assert client.post(f"{url}/preview", json=longer).json() == []
+    client.put(url, json=longer)
+    assert kinds(emails) == ["booking_created"]
+
+
+def test_a_service_taken_away_hands_over_its_jobs(
+    client, book, provider, add_colleague, create_service, detail
+):
+    booking = book()
+    add_colleague()
+    other = create_service(name="Drain cleaning")
+    url = f"{ADMIN}/providers/{provider['id']}"
+    change = {"service_ids": [other["id"]]}
+
+    assert client.post(f"{url}/preview", json=change).json()[0]["new_provider"] == "Colleague"
+    assert client.post(f"{url}/preview", json={"name": "New Name"}).json() == []
+    client.patch(url, json=change)
+    assert detail(booking)["provider"]["name"] == "Colleague"
+
+
+# Other times for an existing booking
+
+
+@pytest.fixture
+def times(client):
+    def _times(booking, day, url=URL, **options):
+        response = client.get(
+            f"{url}/{booking['reference']}/available-slots", params={"date": str(day)}, **options
+        )
+        assert response.status_code == 200, response.text
+        return [slot["starts_at"][11:16] for slot in response.json()["slots"]]
+
+    return _times
+
+
+def test_a_booking_of_a_switched_off_service_can_still_move(client, book, service, times):
+    booking = book()
+    client.patch(f"{ADMIN}/services/{service['id']}", json={"is_active": False})
+    offered = times(booking, TUESDAY)
+    assert offered[0] == "09:00"
+    body = {"starts_at": f"{TUESDAY}T{offered[0]}"}
+    assert client.post(f"{URL}/{booking['reference']}/reschedule", json=body).status_code == 200
+
+
+def test_every_offered_time_really_works(client, book, service, times):
+    client.patch(f"{ADMIN}/services/{service['id']}", json={"duration_minutes": 120})
+    booking = book()
+    client.patch(f"{ADMIN}/services/{service['id']}", json={"duration_minutes": 30})
+
+    offered = times(booking, MONDAY)
+
+    assert "10:00" not in offered  # its own time
+    assert "11:00" in offered  # overlaps only itself
+    assert offered[-1] == "16:00"  # two hours before the end of work
+    for time in offered:
+        body = {"starts_at": f"{MONDAY}T{time}"}
+        moved = client.post(f"{URL}/{booking['reference']}/reschedule", json=body)
+        assert moved.status_code == 200, time
+
+
+def test_a_closed_booking_has_no_other_times(client, book):
+    booking = book()
+    client.post(f"{URL}/{booking['reference']}/status", json={"status": "cancelled"})
+    url = f"{URL}/{booking['reference']}/available-slots"
+    assert client.get(url, params={"date": str(TUESDAY)}).status_code == 409

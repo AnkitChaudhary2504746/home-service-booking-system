@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.core.database import DbSession
 from app.core.schemas import CONFLICT, NOT_FOUND, Page, Pagination, QueryId
-from app.modules.availability.schemas import FIRST_DAY, LAST_DAY
+from app.modules.availability.schemas import FIRST_DAY, LAST_DAY, AvailableSlots, SlotDay
 from app.modules.bookings.models import BookingStatus
 from app.modules.bookings.schemas import (
     BookingAdmin,
@@ -79,6 +79,16 @@ def list_bookings(
         offset=page.offset,
     )
     return {"items": items, "total": total, "limit": page.limit, "offset": page.offset}
+
+
+@admin_router.get(
+    "/{reference}/available-slots",
+    response_model=AvailableSlots,
+    responses={**NOT_FOUND, **CONFLICT},
+)
+def list_slots(reference: BookingReference, date: SlotDay, bookings: Bookings) -> AvailableSlots:
+    """Times on one day to which this booking can move."""
+    return bookings.list_available_slots(reference, date)
 
 
 @admin_router.get("/{reference}", response_model=BookingDetail, responses=NOT_FOUND)
