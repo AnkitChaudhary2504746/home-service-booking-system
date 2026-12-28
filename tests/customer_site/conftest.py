@@ -4,8 +4,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from customer_site import api, login_cookie
-from tests.customer_site.visitor import book_visit, click, emailed_code, go_to, log_in
-from tests.helpers import period
+from tests.customer_site.visitor import click, emailed_code, go_to, log_in
+from tests.helpers import MONDAY, period
 
 SCRIPT = Path(__file__).resolve().parents[2] / "customer_site" / "main.py"
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -36,10 +36,15 @@ def page(open_tab):
 
 
 @pytest.fixture
-def code_page(page):
+def book_leaking_tap(page, book):
+    """Booked on the phone. `page` comes first, because it also gives the provider some hours."""
+    return lambda: book(starts_at=f"{MONDAY}T09:30", issue_description="The tap is leaking.")
+
+
+@pytest.fixture
+def code_page(page, book_leaking_tap):
     """A booked visit, and a code to open only this one on its way."""
-    book_visit(page)
-    reference = page.session_state["booked"].reference
+    reference = book_leaking_tap()["reference"]
     go_to(page, "Log in")
     go_to(page, "Open one booking with its Booking ID instead")
     page.text_input(key="one_reference").set_value(reference)
@@ -57,7 +62,7 @@ def my_booking(request, client):
         click(page, "Open my booking")
     else:
         page = request.getfixturevalue("page")
-        book_visit(page)
+        request.getfixturevalue("book_leaking_tap")()
         log_in(page, client)
         click(page, "Open BK-")
     return page

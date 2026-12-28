@@ -23,6 +23,7 @@ Design decisions:
 - [ADR-0011: Jobs of a provider who cannot come](docs/adr/0011-providers-who-cannot-come.md)
 - [ADR-0012: Bookings are confirmed at once, and customers see who comes](docs/adr/0012-confirmed-at-once.md)
 - [ADR-0013: Limits per visitor](docs/adr/0013-limits-per-visitor.md)
+- [ADR-0014: Customers need an account to book](docs/adr/0014-account-needed-to-book.md)
 
 ## Structure
 
@@ -206,11 +207,13 @@ The page finds the backend through `BASE_URL` in `.env`.
 
 Customers can:
 
-- **book a visit**, with or without an account
+- **look at** services, prices and free times without logging in
 - **log in or register** with their email address and a code sent to it; there is no password
+- **book a visit**, only with an account; what they chose stays while they log in
 - see **all their bookings**, also earlier ones made with the same email address
 - **move or cancel** a visit, and change their name, number and address
-- open one booking with its Booking ID and an emailed code, without logging in
+- open one booking with its Booking ID and an emailed code, without logging in; useful after booking on
+  the phone
 
 A login lasts 30 days, or until they log out.
 
@@ -333,7 +336,6 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/services` | Customers: list active services |
 | GET | `/api/v1/services/{id}` | Customers: view one active service |
 | GET | `/api/v1/services/{id}/available-slots` | Customers: free times on one day |
-| POST | `/api/v1/bookings` | Customers: submit the booking form; confirmed at once |
 | POST | `/api/v1/bookings/{booking_id}/access-code` | Customers: get a code by email |
 | POST | `/api/v1/bookings/{booking_id}/access-token` | Customers: swap the code for an access token |
 | GET | `/api/v1/bookings/{booking_id}` | Customers: view their booking (token needed) |
@@ -345,6 +347,7 @@ customer login, except the two steps to log in.
 | POST | `/api/v1/me/logout` | Customers: end the login |
 | GET | `/api/v1/me` | Customers: email address and details |
 | PUT | `/api/v1/me/profile` | Customers: register, or change name, number and address |
+| POST | `/api/v1/me/bookings` | Customers: submit the booking form; confirmed at once |
 | GET | `/api/v1/me/bookings` | Customers: all their bookings, upcoming or past |
 | GET | `/api/v1/me/bookings/{booking_id}` | Customers: one of their bookings |
 | GET | `/api/v1/me/bookings/{booking_id}/available-slots` | Customers: times to which it can move |

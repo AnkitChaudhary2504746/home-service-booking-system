@@ -50,7 +50,7 @@ def test_the_customer_can_cancel_instead(my_booking, client, send_provider_away)
 
 
 def test_the_list_points_to_the_visit(page, client, send_provider_away):
-    book_visit(page)
+    book_visit(page, client)
     log_in(page, client)
     assert not page.warning
 

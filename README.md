@@ -96,7 +96,8 @@ The database is empty at first, so there is nothing to book yet.
 2. **Services:** click **Categories** and add one, then click **Add service**.
 3. **Providers:** click **Add provider** and choose the services this person does.
 4. Open the provider and set their **Weekly hours**.
-5. Open http://127.0.0.1:8501 and book a visit.
+5. Open http://127.0.0.1:8501, choose a service and a time, and log in with any email address. The
+   code is on the admin page under **Emails**. Then book the visit.
 
 **Where are the emails?** Nothing is really sent. You find every email, also the login codes for
 customers, on the admin page under **Emails**. [CLOUD.md](CLOUD.md#emails) shows how to send real

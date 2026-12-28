@@ -13,6 +13,24 @@ def show(pages: Pages) -> None:
             "Check your email.",
             f"We sent a code with 6 digits to {email}. It works for 10 minutes.",
         )
+        steps()
+        return
+
+    theme.hero(
+        "Log in or register.",
+        "See all your bookings in one place. No password: we send a code to your email address.",
+    )
+    steps()
+    st.page_link(
+        pages.one_booking,
+        label="Open one booking with its Booking ID instead",
+        icon=":material/confirmation_number:",
+    )
+
+
+def steps() -> None:
+    """The two steps without a headline, so that the booking form can contain them too."""
+    if st.session_state.get("login_code_sent"):
         code_form.show(
             "login",
             button="Log in",
@@ -21,11 +39,6 @@ def show(pages: Pages) -> None:
             on_restart=lambda: forget("login_"),
         )
         return
-
-    theme.hero(
-        "Log in or register.",
-        "See all your bookings in one place. No password: we send a code to your email address.",
-    )
     if st.session_state.pop("login_ended", False):
         st.info("Your login has ended. Please log in again.")
     with st.container(width=480):
@@ -35,11 +48,6 @@ def show(pages: Pages) -> None:
         if problem := st.session_state.get("login_problem"):
             st.error(problem)
         st.markdown("New here? The same step creates your account.")
-        st.page_link(
-            pages.one_booking,
-            label="Open one booking with its Booking ID instead",
-            icon=":material/confirmation_number:",
-        )
 
 
 def _send_code() -> None:

@@ -1,27 +1,28 @@
-"""Book a visit: choose a service and a time, leave your details, done."""
+"""Book a visit: choose a service and a time, log in, leave your details, done."""
 
 from datetime import datetime
 from html import escape
 
 import streamlit as st
 
-from customer_site import api, session, theme
+from customer_site import api, login_form, session, theme
 from customer_site.booking_details import status_label, who_comes
-from customer_site.form_fields import HINTS, forget, read, sentence, show_field_error, text_field
+from customer_site.form_fields import forget, read, sentence, show_field_error, text_field
 from customer_site.formatting import clock, day_and_time, duration, long_day, money, plain
 from customer_site.live import refresh_when_changed
 from customer_site.pages import Pages
 from customer_site.time_picker import choose_time, suggest
 
 ALL = 0  # the category filter that shows everything
+PERSON = ("name", "mobile_number", "address")
 NOT_OFFERED = "The service you chose is no longer offered. Please choose another one."
 CHANGED = "This service was just changed. Nothing was booked. Please check your ticket."
 
 
 def show(business: api.Business, pages: Pages) -> None:
     login = session.current()
-    if booked := st.session_state.get("booked"):
-        _show_confirmation(booked, st.session_state["booked_email"], business, pages)
+    if login and (booked := st.session_state.get("booked")):
+        _show_confirmation(booked, login.email, business, pages)
         return
 
     theme.hero(business.booking_headline, business.booking_intro)
@@ -41,8 +42,12 @@ def show(business: api.Business, pages: Pages) -> None:
         else:
             starts_at = None
             st.markdown("Choose a service first, and you see its free times here.")
-        st.subheader("3. Where, and who?", anchor=False)
-        _ask_details(login)
+        if login:
+            st.subheader("3. Where, and who?", anchor=False)
+            _ask_details(login)
+        else:
+            st.subheader("3. Log in or register", anchor=False)
+            _ask_login()
     with summary, st.container(key="summary"):
         with st.container(key="ticket"):
             theme.ticket(
@@ -55,15 +60,18 @@ def show(business: api.Business, pages: Pages) -> None:
                 },
                 money(service.price, business.currency) if service else "–",
             )
-            st.button(
-                "Book this visit",
-                key="book_submit",
-                width="stretch",
-                on_click=_submit,
-                args=(service, starts_at, login),
-            )
-            place = "in My bookings" if login else "with your Booking ID"
-            st.html(f'<div class="note">You can move or cancel it later {place}.</div>')
+            if login:
+                st.button(
+                    "Book this visit",
+                    key="book_submit",
+                    width="stretch",
+                    on_click=_submit,
+                    args=(service, starts_at, login),
+                )
+                note = "You can move or cancel it later in My bookings."
+            else:
+                note = "Log in or register to book this visit. We keep what you chose."
+            st.html(f'<div class="note">{note}</div>')
         _show_problem(service, business.timezone)
 
 
@@ -126,9 +134,23 @@ def _select_service(service_id: int) -> None:
     st.session_state.pop("book_problem", None)
 
 
-def _ask_details(login: session.Login | None) -> None:
-    if login:
-        _fill_in(login)
+def _ask_login() -> None:
+    if email := st.session_state.get("login_code_sent"):
+        # Not as Markdown, which would turn the address into a link.
+        st.html(
+            f"We sent a code with 6 digits to <strong>{escape(email)}</strong>. "
+            "It works for 10 minutes. What you chose above stays."
+        )
+    else:
+        st.markdown(
+            "You need an account to book. There is no password: "
+            "we send a code to your email address."
+        )
+    login_form.steps()
+
+
+def _ask_details(login: session.Login) -> None:
+    _fill_in(login)
     problem = st.session_state.get("book_problem")
     with st.container(key="details"):
         left, right = st.columns(2)
@@ -137,10 +159,7 @@ def _ask_details(login: session.Login | None) -> None:
         with right:
             text_field("book", "mobile_number", problem)
         label = "Email (we send your Booking ID here)"
-        if login:
-            st.text_input(label, value=login.email, disabled=True, key="book_login")
-        else:
-            text_field("book", "email", problem, label=label)
+        st.text_input(label, value=login.email, disabled=True, key="book_login")
         text_field("book", "address", problem)
         st.text_area(
             "What is the problem?",
@@ -161,9 +180,7 @@ def _fill_in(login: session.Login) -> None:
     st.session_state["book_filled_in"] = True
 
 
-def _submit(
-    service: api.Service | None, starts_at: datetime | None, login: session.Login | None
-) -> None:
+def _submit(service: api.Service | None, starts_at: datetime | None, login: session.Login) -> None:
     """Runs before the page is drawn again, so a second click finds the booking already made."""
     if st.session_state.get("booked"):
         return
@@ -172,27 +189,30 @@ def _submit(
         missing = "a service" if service is None else "a time"
         st.session_state["book_problem"] = f"Please choose {missing} first."
         return
-    details = read("book", *HINTS)
-    if login:
-        details["email"] = login.email
+    details = read("book", *PERSON, "issue_description")
     try:
         # The customer agrees to the price on the ticket, so it must still be the right one.
         if service not in api.list_services():
             st.session_state["book_problem"] = CHANGED
             return
         booked = api.create_booking(
-            {**details, "service_id": service.id, "starts_at": starts_at.isoformat()}
+            login.token,
+            {**details, "service_id": service.id, "starts_at": starts_at.isoformat()},
         )
     except (api.ApiError, api.Unavailable) as exc:
-        st.session_state["book_problem"] = exc
+        if isinstance(exc, api.ApiError) and exc.status == 401:
+            # Somebody else may log in next, so only the service and the time stay.
+            session.expire()
+            forget("book_filled_in", *(f"book_{name}" for name in PERSON))
+        else:
+            st.session_state["book_problem"] = exc
         return
     # Forget the form: the next person at this computer should not see it.
     forget("book_")
     st.session_state["booked"] = booked
-    st.session_state["booked_email"] = details["email"]
-    if login and login.profile is None:
+    if login.profile is None:
         # The first booking also registered them.
-        profile = api.Profile(**{name: details[name] for name in api.Profile.model_fields})
+        profile = api.Profile(**{name: details[name] for name in PERSON})
         session.update(api.Account(email=login.email, profile=profile))
 
 
@@ -226,7 +246,6 @@ def _show_confirmation(
     theme.hero(
         "Your visit is confirmed.", f"We sent the details to {email}. Keep your Booking ID safe."
     )
-    is_logged_in = session.current() is not None
     with st.container(width=560):
         with st.container(key="ticket-booked"):
             theme.ticket(
@@ -242,14 +261,9 @@ def _show_confirmation(
                 money(booked.price, business.currency),
                 reference=booked.reference,
             )
-        if not is_logged_in:
-            st.markdown("Log in with the same email address to see, move or cancel your visits.")
         with st.container(horizontal=True):
-            label = "See my bookings" if is_logged_in else "Log in"
-            if st.button(label, key="to_my_bookings", type="primary"):
+            if st.button("See my bookings", key="to_my_bookings", type="primary"):
                 _start_again()
-                if not is_logged_in:
-                    st.session_state["login_email"] = email
                 st.switch_page(pages.bookings)
             st.button("Book another visit", key="book_again", on_click=_start_again)
 

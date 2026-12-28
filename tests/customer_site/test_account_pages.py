@@ -12,7 +12,6 @@ from tests.customer_site.visitor import (
     choose_monday,
     click,
     emailed_code,
-    fill_in,
     go_to,
     links,
     log_in,
@@ -23,9 +22,9 @@ from tests.helpers import ADMIN, MONDAY, TUESDAY
 
 def test_all_bookings_are_shown_after_a_login(page, client, booking_form):
     for start in (f"{MONDAY}T09:00:00", f"{TUESDAY}T10:00:00"):
-        client.post("/api/v1/bookings", json={**booking_form, "starts_at": start})
+        client.post(f"{ADMIN}/bookings", json={**booking_form, "starts_at": start})
     other = {**booking_form, "email": "other@example.com", "starts_at": f"{MONDAY}T11:00:00"}
-    theirs = client.post("/api/v1/bookings", json=other).json()
+    theirs = client.post(f"{ADMIN}/bookings", json=other).json()
     assert links(page) == ["Book a visit", "Log in"]
 
     log_in(page, client)
@@ -38,7 +37,7 @@ def test_all_bookings_are_shown_after_a_login(page, client, booking_form):
 
 
 def test_a_cancelled_booking_moves_to_the_past(page, client):
-    book_visit(page)
+    book_visit(page, client)
     log_in(page, client)
     click(page, "Open BK-")
     page.pills(key="change_kind").set_value("cancel").run()
@@ -98,15 +97,6 @@ def test_the_first_booking_also_registers(page, client):
     click(page, "Book this visit")
     click(page, "See my bookings")
     assert "Hello, New Person" in text(page)
-
-
-def test_what_was_typed_before_the_login_is_kept(page, client, book):
-    book(starts_at=f"{TUESDAY}T09:00:00")
-    fill_in(page, name="Somebody Else", address="")
-    log_in(page, client)
-    go_to(page, "Book a visit")
-    assert page.text_input(key="book_name").value == "Somebody Else"
-    assert page.text_input(key="book_address").value
 
 
 def test_changed_details_are_used_for_the_next_booking(page, client, book):

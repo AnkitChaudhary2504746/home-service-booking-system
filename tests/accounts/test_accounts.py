@@ -17,6 +17,7 @@ PROFILE = {
     "mobile_number": "+91 98765 00009",
     "address": "9 Example Street, Ahmedabad",
 }
+VISIT = {"issue_description": "The tap is leaking.", "starts_at": f"{MONDAY}T10:00:00"}
 
 
 @pytest.fixture(autouse=True)
@@ -179,6 +180,69 @@ def test_only_hashes_are_stored(db, ask_code, enter_code):
     assert token != login.token_hash
 
 
+# Booking
+
+
+@pytest.fixture
+def form(service):
+    return {**PROFILE, **VISIT, "service_id": service["id"]}
+
+
+def test_a_new_customer_books_and_is_registered(client, form, log_in, emails):
+    login = log_in("new@example.com")
+
+    response = client.post(f"{ME}/bookings", json=form, headers=login)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["status"] == "confirmed"
+    assert references(client, login) == [response.json()["reference"]]
+    assert client.get(ME, headers=login).json()["profile"]["name"] == PROFILE["name"]
+    [confirmation] = emails(booking_reference=response.json()["reference"])
+    assert confirmation["recipient"] == "new@example.com"
+
+
+def test_a_visit_at_another_address_keeps_the_details_of_the_account(client, form, log_in):
+    login = log_in()
+    client.put(f"{ME}/profile", json=PROFILE, headers=login)
+
+    booked = client.post(
+        f"{ME}/bookings", json={**form, "address": "1 Parents Street"}, headers=login
+    )
+
+    assert booked.json()["address"] == "1 Parents Street"
+    assert client.get(ME, headers=login).json()["profile"]["address"] == PROFILE["address"]
+
+
+def test_nobody_can_book_with_the_email_of_somebody_else(client, form, log_in):
+    other = {**form, "email": "victim@example.com"}
+
+    response = client.post(f"{ME}/bookings", json=other, headers=log_in())
+
+    assert response.status_code == 422
+    assert client.get(f"{ADMIN}/bookings").json()["total"] == 0
+
+
+def test_there_is_no_way_to_book_without_an_account(client, form, booking_form):
+    old_address = client.post("/api/v1/bookings", json=booking_form)
+    assert old_address.status_code in {404, 405}
+    assert client.post(f"{ME}/bookings", json=form).status_code == 401
+    assert client.post(f"{ME}/bookings", json=booking_form).status_code == 422
+    assert client.get(f"{ADMIN}/bookings").json()["total"] == 0
+
+
+def test_after_logging_out_nothing_can_be_booked(client, form, log_in):
+    login = log_in()
+    client.post(f"{ME}/logout", headers=login)
+    assert client.post(f"{ME}/bookings", json=form, headers=login).status_code == 401
+
+
+def test_a_taken_time_offers_others(client, form, book, log_in):
+    book(starts_at=VISIT["starts_at"], email="faster@example.com")
+    response = client.post(f"{ME}/bookings", json=form, headers=log_in())
+    assert response.status_code == 409
+    assert response.json()["suggested_times"]
+
+
 # Bookings
 
 
@@ -247,6 +311,7 @@ ENDPOINTS = [
     ("POST", "/logout", None),
     ("PUT", "/profile", PROFILE),
     ("GET", "/bookings", None),
+    ("POST", "/bookings", {**PROFILE, **VISIT, "service_id": 1}),
     ("GET", "/bookings/{reference}", None),
     ("POST", "/bookings/{reference}/reschedule", {"starts_at": f"{TUESDAY}T10:00:00"}),
     ("POST", "/bookings/{reference}/cancel", {}),
@@ -262,7 +327,7 @@ def test_nothing_works_without_a_login(client, book, method, path, body):
         assert response.json() == {"detail": "Please log in"}
 
 
-@pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS[4:])
+@pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS[5:])
 def test_somebody_elses_booking_looks_like_it_does_not_exist(
     client, book, log_in, method, path, body
 ):

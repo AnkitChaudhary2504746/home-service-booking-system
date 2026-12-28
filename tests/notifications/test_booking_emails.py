@@ -60,7 +60,7 @@ def test_each_change_sends_its_own_email(book, act, emails, make_late):
 
 def test_refused_bookings_and_changes_send_nothing(client, book, booking_form, act, emails):
     booking = book()
-    assert client.post("/api/v1/bookings", json=booking_form).status_code == 409
+    assert client.post(f"{ADMIN}/bookings", json=booking_form).status_code == 409
     act(booking, "status", {"status": "completed"}, expected=409)
     act(booking, "reschedule", {"starts_at": f"{MONDAY}T20:00"}, expected=409)
 

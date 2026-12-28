@@ -7,7 +7,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.core.access_codes import AccessCode
-from app.core.schemas import EmailAddress, MobileNumber, PersonName
+from app.core.schemas import BodyId, EmailAddress, MobileNumber, PersonName
+from app.modules.availability.schemas import Moment
+from app.modules.bookings.schemas import IssueDescription
 from app.modules.customers.schemas import Address
 
 
@@ -56,6 +58,31 @@ class ProfileUpdate(BaseModel):
     name: PersonName
     mobile_number: MobileNumber
     address: Address
+
+
+class CustomerBooking(BaseModel):
+    """The booking form. The email is missing on purpose: it always is the one of the login."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "name": "Sample Customer",
+                "mobile_number": "+91 98765 00001",
+                "address": "12 Example Street, Ahmedabad",
+                "service_id": 7,
+                "issue_description": "The kitchen tap is leaking.",
+                "starts_at": "2027-01-04T10:00:00",
+            }
+        },
+    )
+
+    name: PersonName
+    mobile_number: MobileNumber
+    address: Address
+    service_id: BodyId
+    issue_description: IssueDescription
+    starts_at: Moment
 
 
 class Profile(BaseModel):

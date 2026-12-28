@@ -44,6 +44,13 @@ def end() -> None:
     st.session_state["me_new_cookie"] = None
 
 
+def expire() -> None:
+    """The backend ended this login. What the customer chose on the page stays."""
+    st.session_state["me"] = None
+    st.session_state["me_new_cookie"] = None
+    st.session_state["login_ended"] = True
+
+
 def save_cookie() -> None:
     """After logging in or out, bring the browser up to date, once."""
     if "me_new_cookie" in st.session_state:

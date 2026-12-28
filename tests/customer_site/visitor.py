@@ -53,7 +53,6 @@ def fill_in(page, **changes):
     values = {
         "name": "Test Customer",
         "mobile_number": "+91 98765 00001",
-        "email": EMAIL,
         "address": "12 Example Street, Ahmedabad",
         **changes,
     }
@@ -62,9 +61,12 @@ def fill_in(page, **changes):
     page.text_area(key="book_issue_description").set_value("The tap is leaking.").run()
 
 
-def book_visit(page):
+def book_visit(page, client):
+    """A visitor without a login chooses first, and logs in on the same page."""
     click(page, "Choose Tap repair")
     choose_monday(page, "09:30")
+    if "Log in" in links(page):
+        enter_code(page, client)
     fill_in(page)
     click(page, "Book this visit")
 
@@ -80,7 +82,16 @@ def emailed_code(client, kind="login_code"):
 
 
 def log_in(page, client, email=EMAIL):
+    """Ends on My bookings. After booking, a customer is logged in already."""
+    if "My bookings" in links(page):
+        go_to(page, "My bookings")
+        return
     go_to(page, "Log in")
+    enter_code(page, client, email)
+
+
+def enter_code(page, client, email=EMAIL):
+    """The two steps to log in, on whichever page they are."""
     page.text_input(key="login_email").set_value(email)
     click(page, "Email me a code")
     page.text_input(key="login_code").set_value(emailed_code(client))

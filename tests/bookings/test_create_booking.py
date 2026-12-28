@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from app.modules.bookings.models import NO_OVERLAP_CONSTRAINT, Booking
 from tests.helpers import ADMIN, MONDAY, TUESDAY, period
 
-URL = "/api/v1/bookings"
+URL = f"{ADMIN}/bookings"
 
 
 @pytest.fixture(autouse=True)
@@ -190,7 +190,7 @@ def test_invalid_form_is_rejected(client, booking_form, change):
 
 
 def test_customers_cannot_read_a_booking_by_id_alone(client, book):
-    assert client.get(f"{URL}/{book()['reference']}").status_code == 401
+    assert client.get(f"/api/v1/bookings/{book()['reference']}").status_code == 401
 
 
 def test_database_itself_refuses_overlapping_bookings(book, db):

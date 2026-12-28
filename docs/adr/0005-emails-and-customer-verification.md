@@ -101,8 +101,8 @@ reliability with the database we already run. An occasional duplicate is better 
 
 - **Easier:** changing wording; seeing and repeating failed emails; adding new kinds of email.
 - **Harder:** an email arrives a few seconds after the booking, not at the same instant.
-- **Revisit:** limits per visitor on public endpoints before deployment. The booking form can send
-  an email to any address that is typed in.
+- **Solved later:** limits per visitor (ADR-0013), and the booking form no longer sends an email to any
+  address that is typed in, because customers have to log in first (ADR-0014).
 
 ## Action items
 

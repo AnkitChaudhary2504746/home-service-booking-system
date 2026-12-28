@@ -6,7 +6,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.database import DbSession
-from app.core.rate_limits import BOOK, TOO_MANY_REQUESTS, Limits
 from app.core.schemas import CONFLICT, NOT_FOUND, Page, Pagination, QueryId
 from app.modules.availability.schemas import FIRST_DAY, LAST_DAY, AvailableSlots, SlotDay
 from app.modules.bookings.models import BookingStatus
@@ -27,9 +26,8 @@ TIME_UNAVAILABLE = {status.HTTP_409_CONFLICT: {"model": TimeUnavailableResponse}
 LocalDay = Annotated[dt.date | None, Query(ge=FIRST_DAY, le=LAST_DAY)]
 
 admin_router = APIRouter(prefix="/admin/bookings", tags=["Admin: Bookings"])
-# Only the booking form is open to everyone. Booking IDs are easy to guess, so viewing and
-# changing a booking needs verification: see the self_service module.
-public_router = APIRouter(prefix="/bookings", tags=["Customer: Bookings"])
+# Customers need a login to book: see the accounts module. Booking IDs are easy to guess, so opening
+# one booking needs a code: see the self_service module.
 
 
 def get_booking_service(db: DbSession) -> BookingService:
@@ -39,27 +37,14 @@ def get_booking_service(db: DbSession) -> BookingService:
 Bookings = Annotated[BookingService, Depends(get_booking_service)]
 
 
-@public_router.post(
-    "",
-    response_model=BookingConfirmation,
-    status_code=status.HTTP_201_CREATED,
-    responses={**NOT_FOUND, **TIME_UNAVAILABLE, **TOO_MANY_REQUESTS},
-)
-def create_booking(data: BookingCreate, bookings: Bookings, limits: Limits) -> BookingConfirmation:
-    """The booking form. If the time is taken, the answer suggests other times."""
-    limits.count(BOOK)
-    return bookings.create_booking(data)
-
-
 @admin_router.post(
     "",
     response_model=BookingConfirmation,
     status_code=status.HTTP_201_CREATED,
     responses={**NOT_FOUND, **TIME_UNAVAILABLE},
 )
-def create_booking_for_customer(data: BookingCreate, bookings: Bookings) -> BookingConfirmation:
-    """For a customer on the phone. The same rules, but no limit: a whole team can share one
-    address."""
+def create_booking(data: BookingCreate, bookings: Bookings) -> BookingConfirmation:
+    """For a customer on the phone. If the time is taken, the answer suggests other times."""
     return bookings.create_booking(data)
 
 

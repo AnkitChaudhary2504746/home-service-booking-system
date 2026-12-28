@@ -107,10 +107,6 @@ def list_free_times(service_id: int, day: date) -> list[datetime]:
     return _list_slots(f"/services/{service_id}", day)
 
 
-def create_booking(form: dict[str, Any]) -> Booking:
-    return Booking(**_call("POST", "/bookings", json=form))
-
-
 class BookingAccess:
     """Bookings a customer may see and change, and the token that proves it."""
 
@@ -171,6 +167,10 @@ def get_account(token: str) -> Account:
 
 def save_profile(token: str, details: dict[str, str]) -> Account:
     return Account(**_call("PUT", "/me/profile", json=details, token=token))
+
+
+def create_booking(token: str, form: dict[str, Any]) -> Booking:
+    return Booking(**_call("POST", "/me/bookings", json=form, token=token))
 
 
 def list_my_bookings(token: str, period: str, limit: int) -> tuple[list[Booking], int]:

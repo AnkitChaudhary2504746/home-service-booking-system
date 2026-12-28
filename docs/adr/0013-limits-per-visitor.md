@@ -61,8 +61,8 @@ connection, so Nginx cannot see single bookings. Useful in addition.
 - **Easier:** going live without one script being able to fill the calendar.
 - **Harder:** many people behind one address share its limits.
 - A count starts again at a fixed time, so around that moment twice as many requests are possible.
-- An attacker with many addresses is slowed down, not stopped. **Revisit:** a CAPTCHA, or confirming the
-  email address before a booking counts, if that happens.
+- An attacker with many addresses is slowed down, not stopped. Since ADR-0014, each booking also needs
+  an email address that was checked. **Revisit:** a CAPTCHA, if that is not enough.
 
 ## Action items
 

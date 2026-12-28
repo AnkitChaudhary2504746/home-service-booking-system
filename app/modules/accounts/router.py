@@ -6,11 +6,12 @@ from fastapi import APIRouter, Depends, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.database import DbSession
-from app.core.rate_limits import SEND_CODE, TOO_MANY_REQUESTS, TRY_CODE, Limits
+from app.core.rate_limits import BOOK, SEND_CODE, TOO_MANY_REQUESTS, TRY_CODE, Limits
 from app.core.schemas import CONFLICT, NOT_FOUND, ErrorResponse, Page, Pagination
 from app.modules.accounts.schemas import (
     Account,
     BookingPeriod,
+    CustomerBooking,
     LoginCodeRequest,
     LoginCodeResponse,
     LoginRequest,
@@ -91,6 +92,20 @@ def get_account(accounts: Accounts, token: Token) -> Account:
 def save_profile(data: ProfileUpdate, accounts: Accounts, token: Token) -> Account:
     """Register, or change your details. Bookings that exist keep the details they have."""
     return accounts.save_profile(token, data)
+
+
+@public_router.post(
+    "/bookings",
+    response_model=BookingConfirmation,
+    status_code=status.HTTP_201_CREATED,
+    responses={**LOGIN_REQUIRED, **NOT_FOUND, **TIME_UNAVAILABLE, **TOO_MANY_REQUESTS},
+)
+def create_my_booking(
+    data: CustomerBooking, accounts: Accounts, token: Token, limits: Limits
+) -> BookingConfirmation:
+    """The booking form. If the time is taken, the answer suggests other times."""
+    limits.count(BOOK)
+    return accounts.create_booking(token, data)
 
 
 @public_router.get("/bookings", response_model=Page[BookingConfirmation], responses=LOGIN_REQUIRED)

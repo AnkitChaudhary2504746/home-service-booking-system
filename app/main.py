@@ -18,7 +18,6 @@ from app.modules.availability.router import admin_router as availability_admin_r
 from app.modules.availability.router import assignment_router as availability_assignment_router
 from app.modules.availability.router import public_router as availability_public_router
 from app.modules.bookings.router import admin_router as bookings_admin_router
-from app.modules.bookings.router import public_router as bookings_public_router
 from app.modules.business.router import admin_router as business_admin_router
 from app.modules.business.router import public_router as business_public_router
 from app.modules.business.router import shared_router as business_shared_router
@@ -92,7 +91,6 @@ def create_app() -> FastAPI:
     public_api.include_router(business_public_router)
     public_api.include_router(catalog_public_router)
     public_api.include_router(availability_public_router)
-    public_api.include_router(bookings_public_router)
     public_api.include_router(self_service_public_router)
     public_api.include_router(accounts_public_router)
 

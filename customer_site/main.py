@@ -43,7 +43,10 @@ def main() -> None:
     )
     links = [pages.book, pages.bookings, *([pages.profile] if login else [])]
     theme.header(business.company_name, links, current=page)
-    session.save_cookie()
+    # In a place of its own that is always there. Otherwise everything below would move up on the
+    # next click, and the browser would lose what the customer is typing.
+    with st.empty():
+        session.save_cookie()
     try:
         page.run()
     except api.Unavailable:

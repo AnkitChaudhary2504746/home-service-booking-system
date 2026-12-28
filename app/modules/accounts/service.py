@@ -12,13 +12,14 @@ from app.modules.accounts.repository import CustomerLoginRepository
 from app.modules.accounts.schemas import (
     Account,
     BookingPeriod,
+    CustomerBooking,
     LoginRequest,
     LoginToken,
     Profile,
     ProfileUpdate,
 )
 from app.modules.availability.schemas import AvailableSlots
-from app.modules.bookings.schemas import BookingConfirmation
+from app.modules.bookings.schemas import BookingConfirmation, BookingCreate
 from app.modules.bookings.service import BookingService
 from app.modules.business.service import BusinessSettingsService
 from app.modules.customers.models import Customer
@@ -99,6 +100,14 @@ class AccountService:
         return Account(email=email, profile=Profile(**details))
 
     # The customer's own bookings
+
+    def create_booking(self, token: str | None, data: CustomerBooking) -> BookingConfirmation:
+        """Only with a login, so every booking belongs to an email address that was checked.
+
+        The first booking also registers a new customer.
+        """
+        email = self._require_login(token).email
+        return self._bookings.create_booking(BookingCreate(email=email, **data.model_dump()))
 
     def list_bookings(
         self, token: str | None, period: BookingPeriod, *, limit: int, offset: int

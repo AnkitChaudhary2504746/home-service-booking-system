@@ -22,7 +22,7 @@ Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
 
 class BookingCreate(BaseModel):
-    """The website booking form."""
+    """Everything a booking needs. For customers who book themselves, the email is their login."""
 
     model_config = ConfigDict(
         extra="forbid",

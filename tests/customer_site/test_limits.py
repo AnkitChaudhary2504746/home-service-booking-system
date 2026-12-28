@@ -44,8 +44,8 @@ def test_too_many_tries_do_not_look_like_a_wrong_code(page, use_up):
     assert "wrong or has expired" not in text(page)
 
 
-def test_too_many_bookings_are_explained(page, use_up):
-    book_visit(page)
+def test_too_many_bookings_are_explained(page, client, use_up):
+    book_visit(page, client)
     use_up()
     click(page, "Book another visit")
     click(page, "Choose Tap repair")

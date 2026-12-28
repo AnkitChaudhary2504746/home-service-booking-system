@@ -1,11 +1,15 @@
 """The Streamlit page, clicked through like a customer, against the real backend."""
 
 import re
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+import streamlit as st
+from sqlalchemy import update
 
+from app.modules.accounts.models import CustomerLogin
+from customer_site import login_cookie
 from tests.customer_site.visitor import (
     EMAIL,
     book_visit,
@@ -13,7 +17,10 @@ from tests.customer_site.visitor import (
     choose_monday,
     click,
     emailed_code,
+    enter_code,
     fill_in,
+    go_to,
+    log_in,
     text,
 )
 from tests.helpers import ADMIN, MONDAY
@@ -31,7 +38,7 @@ def test_the_page_shows_what_the_admin_entered(client, page):
 
 
 def test_book_a_visit(page, client):
-    book_visit(page)
+    book_visit(page, client)
 
     [booking] = bookings(client)
     assert booking["reference"] in text(page)
@@ -41,14 +48,83 @@ def test_book_a_visit(page, client):
 
 
 def test_the_form_is_empty_for_the_next_person(page, client):
-    book_visit(page)
+    book_visit(page, client)
     click(page, "Book another visit")
 
-    assert page.text_input(key="book_email").value == ""
+    assert page.text_area(key="book_issue_description").value == ""
     assert "Not chosen yet" in text(page)
+    # Only the details of the account are filled in again.
+    assert page.text_input(key="book_name").value == "Test Customer"
+
+
+# Without an account
+
+
+def test_a_visitor_sees_times_and_prices_but_cannot_book(page, client):
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
+
+    assert "₹499" in text(page)
+    assert "3. Log in or register" in text(page)
+    assert "Book this visit" not in [button.label for button in page.button]
+    assert not [field for field in page.text_input if field.key.startswith("book_")]
+    assert bookings(client) == []
+
+
+def test_the_choice_stays_while_logging_in_on_the_same_page(page, client):
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
+    enter_code(page, client, "new@example.com")
+
+    assert "3. Where, and who?" in text(page)
+    assert "Not chosen yet" not in text(page)
+    fill_in(page)
+    click(page, "Book this visit")
+    assert "Your visit is confirmed." in text(page)
+    [booking] = bookings(client)
+    assert booking["customer"]["email"] == "new@example.com"
+    assert booking["starts_at"].startswith(f"{MONDAY}T09:30")
+
+
+def test_the_form_keeps_its_place_after_the_login(page, client, monkeypatch):
+    """The cookie is written by an element that is only there once. If it moved the others, the
+    browser would build the form again and lose what the customer is typing at that moment."""
+    monkeypatch.setattr(login_cookie, "write", lambda token: st.html("<i>cookie</i>"))
+    enter_code(page, client)
+    just_logged_in = len(page.main.children)
+
+    page.run()
+
+    assert len(page.main.children) == just_logged_in
+
+
+def test_the_choice_stays_while_logging_in_on_the_other_page(page, client):
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
+    log_in(page, client)
+    go_to(page, "Book a visit")
+    assert "Not chosen yet" not in text(page)
+
+
+def test_a_login_that_ended_elsewhere_books_nothing(page, client, db):
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
+    enter_code(page, client)
+    fill_in(page)
+    db.execute(update(CustomerLogin).values(token_expires_at=datetime.now(UTC)))
+    db.commit()
+
+    click(page, "Book this visit")
+
+    assert bookings(client) == []
+    assert "Your login has ended." in text(page)
+    assert "3. Log in or register" in text(page)
+    assert "Not chosen yet" not in text(page)
+    assert "book_name" not in page.session_state  # somebody else may log in next
 
 
 def test_a_service_and_a_time_are_needed(page, client):
+    enter_code(page, client)
     click(page, "Book this visit")
     assert "Please choose a service first." in text(page)
 
@@ -61,11 +137,11 @@ def test_a_service_and_a_time_are_needed(page, client):
 def test_wrong_details_are_marked_and_the_rest_is_kept(page, client):
     click(page, "Choose Tap repair")
     choose_monday(page, "09:30")
-    fill_in(page, email="not-an-address", mobile_number="12", name="x" * 200)
+    enter_code(page, client)
+    fill_in(page, mobile_number="12", name="x" * 200)
     click(page, "Book this visit")
 
     shown = text(page)
-    assert "Please enter a valid email address" in shown
     assert "7 to 15 digits" in shown
     assert "This is too long" in shown
     assert "Please enter the full address" not in shown
@@ -76,13 +152,14 @@ def test_wrong_details_are_marked_and_the_rest_is_kept(page, client):
 def test_a_time_that_was_just_taken_offers_others(page, client, booking_form):
     click(page, "Choose Tap repair")
     choose_monday(page, "09:30")
+    enter_code(page, client)
     fill_in(page)
     other = {
         **booking_form,
         "email": "faster@example.com",
         "starts_at": f"{MONDAY}T09:30:00",
     }
-    assert client.post("/api/v1/bookings", json=other).status_code == 201
+    assert client.post(f"{ADMIN}/bookings", json=other).status_code == 201
 
     click(page, "Book this visit")
     assert "Somebody just took this time" in text(page)
@@ -166,7 +243,7 @@ def test_moving_to_a_time_that_was_just_taken_offers_others(my_booking, client, 
     my_booking.pills(key="change_kind").set_value("move").run()
     choose_monday(my_booking, "11:00")
     other = {**booking_form, "email": "faster@example.com", "starts_at": f"{MONDAY}T11:00:00"}
-    assert client.post("/api/v1/bookings", json=other).status_code == 201
+    assert client.post(f"{ADMIN}/bookings", json=other).status_code == 201
 
     click(my_booking, "Move to")
     assert "Somebody just took this time" in text(my_booking)
@@ -219,6 +296,7 @@ def test_closing_the_page_forgets_the_booking(code_page, client):
 def test_the_backend_does_not_answer_while_booking(page, client, monkeypatch, error, message):
     click(page, "Choose Tap repair")
     choose_monday(page, "09:30")
+    enter_code(page, client)
     fill_in(page)
 
     def fail_to_post(method, *args, **kwargs):

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import engine, get_db
 from app.main import app
+from app.modules.accounts.models import CustomerLogin
 from app.modules.admins.models import Admin
 from app.modules.admins.security import TokenData, create_token, hash_password
 from app.modules.roles.service import RoleService
@@ -215,14 +216,31 @@ def booking_form(service: dict) -> dict:
 
 @pytest.fixture
 def book(client: TestClient, booking_form: dict) -> Callable[..., dict]:
-    """Submit the booking form, overriding only the fields a test cares about."""
+    """Book like an admin on the phone, overriding only the fields a test cares about."""
 
     def _book(**overrides: object) -> dict:
-        response = client.post("/api/v1/bookings", json={**booking_form, **overrides})
+        response = client.post(f"{ADMIN}/bookings", json={**booking_form, **overrides})
         assert response.status_code == 201, response.text
         return response.json()
 
     return _book
+
+
+@pytest.fixture
+def login_as(db: Session) -> Callable[..., dict[str, str]]:
+    """The headers of a customer who is logged in, without the emailed code."""
+
+    def _login_as(email: str = "customer@example.com") -> dict[str, str]:
+        now = datetime.now(UTC)
+        login = CustomerLogin(email=email)
+        code = login.set_new_code(now)
+        db.add(login)
+        db.flush()
+        token = login.redeem(code, now, timedelta(days=1))
+        db.commit()
+        return {"Authorization": f"Bearer {token}"}
+
+    return _login_as
 
 
 @pytest.fixture

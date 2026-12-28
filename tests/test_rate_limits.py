@@ -18,6 +18,7 @@ from app.main import app
 from tests.helpers import ADMIN, MONDAY, TUESDAY, period
 
 BOOKINGS = "/api/v1/bookings"
+MY_BOOKINGS = "/api/v1/me/bookings"
 LOGIN_CODE = "/api/v1/me/login-code"
 ACCESS_CODE = f"{BOOKINGS}/BK-2026-00001/access-code"
 
@@ -74,14 +75,21 @@ def test_too_many_requests_are_refused_for_this_visitor_only(visitor_from, limit
     assert send(visitor_from("203.0.113.8"), 999).status_code != 429
 
 
-def test_a_flood_of_bookings_stops_at_the_limit(client, visitor_from, booking_form, emails):
+@pytest.fixture
+def form(booking_form):
+    """What a customer sends. The email comes from the login."""
+    return {name: value for name, value in booking_form.items() if name != "email"}
+
+
+def test_a_flood_of_bookings_stops_at_the_limit(client, visitor_from, login_as, form, emails):
+    """Also with a new account for every booking."""
     script = visitor_from("203.0.113.7")
     answers = [
         script.post(
-            BOOKINGS,
+            MY_BOOKINGS,
+            headers=login_as(f"c{number}@example.com"),
             json={
-                **booking_form,
-                "email": f"c{number}@example.com",
+                **form,
                 "starts_at": f"{MONDAY if number < 13 else TUESDAY}T{9 + number % 13:02d}:00",
             },
         ).status_code
@@ -93,21 +101,25 @@ def test_a_flood_of_bookings_stops_at_the_limit(client, visitor_from, booking_fo
     assert len(emails()) == BOOK.requests
 
 
-def test_refused_times_count_too(visitor_from, booking_form):
-    script = visitor_from("203.0.113.7")
-    form = {**booking_form, "starts_at": "2020-01-06T10:00"}
+def test_refused_times_count_too(visitor_from, login_as, form):
+    script, login = visitor_from("203.0.113.7"), login_as()
+    past = {**form, "starts_at": "2020-01-06T10:00"}
 
-    answers = [script.post(BOOKINGS, json=form).status_code for _ in range(BOOK.requests + 1)]
+    answers = [
+        script.post(MY_BOOKINGS, json=past, headers=login).status_code
+        for _ in range(BOOK.requests + 1)
+    ]
 
     assert answers == [409] * BOOK.requests + [429]
 
 
-def test_typing_mistakes_do_not_count(visitor_from, booking_form):
-    customer = visitor_from("203.0.113.7")
+def test_typing_mistakes_do_not_count(visitor_from, login_as, form):
+    customer, login = visitor_from("203.0.113.7"), login_as()
     for _ in range(BOOK.requests + 5):
-        assert customer.post(BOOKINGS, json={**booking_form, "email": "oops"}).status_code == 422
+        wrong = customer.post(MY_BOOKINGS, json={**form, "mobile_number": "12"}, headers=login)
+        assert wrong.status_code == 422
 
-    assert customer.post(BOOKINGS, json=booking_form).status_code == 201
+    assert customer.post(MY_BOOKINGS, json=form, headers=login).status_code == 201
 
 
 def test_both_kinds_of_codes_count_together(visitor_from):

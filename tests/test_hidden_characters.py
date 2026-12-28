@@ -10,12 +10,12 @@ BAD = "abc\x00def"
 @pytest.mark.parametrize("field", ["name", "address", "issue_description"])
 def test_booking_form(client, db, booking_form, provider, set_hours, field):
     set_hours(provider, {"weekday": "monday", "start_time": "09:00", "end_time": "18:00"})
-    response = client.post("/api/v1/bookings", json={**booking_form, field: BAD})
+    response = client.post(f"{ADMIN}/bookings", json={**booking_form, field: BAD})
     assert response.status_code == 422
     assert "cannot be saved" in response.json()["detail"]
     # The next request works as always. On the server, it has a database session of its own.
     db.rollback()
-    assert client.post("/api/v1/bookings", json=booking_form).status_code == 201
+    assert client.post(f"{ADMIN}/bookings", json=booking_form).status_code == 201
 
 
 @pytest.mark.parametrize(

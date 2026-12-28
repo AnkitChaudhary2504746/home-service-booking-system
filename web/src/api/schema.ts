@@ -115,26 +115,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/bookings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Booking
-         * @description The booking form. If the time is taken, the answer suggests other times.
-         */
-        post: operations["create_booking_api_v1_bookings_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/bookings/{reference}/access-code": {
         parameters: {
             query?: never;
@@ -353,7 +333,11 @@ export interface paths {
         /** List My Bookings */
         get: operations["list_my_bookings_api_v1_me_bookings_get"];
         put?: never;
-        post?: never;
+        /**
+         * Create My Booking
+         * @description The booking form. If the time is taken, the answer suggests other times.
+         */
+        post: operations["create_my_booking_api_v1_me_bookings_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -520,11 +504,10 @@ export interface paths {
         get: operations["list_bookings_api_v1_admin_bookings_get"];
         put?: never;
         /**
-         * Create Booking For Customer
-         * @description For a customer on the phone. The same rules, but no limit: a whole team can share one
-         *     address.
+         * Create Booking
+         * @description For a customer on the phone. If the time is taken, the answer suggests other times.
          */
-        post: operations["create_booking_for_customer_api_v1_admin_bookings_post"];
+        post: operations["create_booking_api_v1_admin_bookings_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1485,7 +1468,7 @@ export interface components {
         };
         /**
          * BookingCreate
-         * @description The website booking form.
+         * @description Everything a booking needs. For customers who book themselves, the email is their login.
          * @example {
          *       "address": "12 Example Street, Ahmedabad",
          *       "email": "customer@example.com",
@@ -1802,6 +1785,36 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * CustomerBooking
+         * @description The booking form. The email is missing on purpose: it always is the one of the login.
+         * @example {
+         *       "address": "12 Example Street, Ahmedabad",
+         *       "issue_description": "The kitchen tap is leaking.",
+         *       "mobile_number": "+91 98765 00001",
+         *       "name": "Sample Customer",
+         *       "service_id": 7,
+         *       "starts_at": "2027-01-04T10:00:00"
+         *     }
+         */
+        CustomerBooking: {
+            /** Name */
+            name: string;
+            /** Mobile Number */
+            mobile_number: string;
+            /** Address */
+            address: string;
+            /** Service Id */
+            service_id: number;
+            /** Issue Description */
+            issue_description: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description Without a time zone, the business time zone is used
+             */
+            starts_at: string;
         };
         /**
          * CustomerCancel
@@ -2901,66 +2914,6 @@ export interface operations {
             };
         };
     };
-    create_booking_api_v1_bookings_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BookingCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BookingConfirmation"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TimeUnavailableResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     request_access_code_api_v1_bookings__reference__access_code_post: {
         parameters: {
             query?: never;
@@ -3504,6 +3457,75 @@ export interface operations {
             };
         };
     };
+    create_my_booking_api_v1_me_bookings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerBooking"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingConfirmation"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeUnavailableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_my_booking_api_v1_me_bookings__reference__get: {
         parameters: {
             query?: never;
@@ -3990,7 +4012,7 @@ export interface operations {
             };
         };
     };
-    create_booking_for_customer_api_v1_admin_bookings_post: {
+    create_booking_api_v1_admin_bookings_post: {
         parameters: {
             query?: never;
             header?: never;

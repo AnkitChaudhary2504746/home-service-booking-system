@@ -10,6 +10,7 @@ from tests.customer_site.visitor import (
     choose_monday,
     click,
     day_choice,
+    enter_code,
     fill_in,
     log_in,
     text,
@@ -27,12 +28,13 @@ def change_service(client, service):
 
 
 @pytest.fixture
-def ready_page(page, create_service):
+def ready_page(page, client, create_service):
     """Everything is filled in, and only the last click is missing."""
     create_service(name="Drain cleaning")
     page.run()
     click(page, "Choose Tap repair")
     choose_monday(page, "09:30")
+    enter_code(page, client)
     fill_in(page)
     return page
 
@@ -100,7 +102,7 @@ def test_nobody_books_at_a_price_they_have_not_seen(ready_page, client, change_s
 
 
 def test_a_booked_visit_stays_when_its_service_is_switched_off(page, client, change_service):
-    book_visit(page)
+    book_visit(page, client)
     change_service(is_active=False)
     log_in(page, client)
     assert "Tap repair" in text(page)
@@ -134,7 +136,7 @@ def test_the_admin_writes_the_headline_and_the_contact_details(page, client):
 def test_both_sides_show_the_same_status_and_provider(
     page, client, create_provider, service, set_hours, make_late
 ):
-    book_visit(page)
+    book_visit(page, client)
     [booking] = bookings(client)
     assert (booking["status"], booking["provider"]["name"]) == ("confirmed", "Test Provider")
     assert "Confirmed" in text(page)
@@ -163,7 +165,7 @@ def test_both_sides_show_the_same_status_and_provider(
 
 
 def test_a_cancelled_visit_has_no_provider(page, client):
-    book_visit(page)
+    book_visit(page, client)
     [booking] = bookings(client)
     url = f"{ADMIN}/bookings/{booking['reference']}/status"
     client.post(url, json={"status": "cancelled"})

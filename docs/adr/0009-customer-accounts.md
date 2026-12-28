@@ -16,8 +16,8 @@ this change must find their old bookings too.
 first login also registers them. The email address is the account: all bookings made with it belong
 to it, also those from before.
 
-A login lasts 30 days. **Booking without an account stays possible**, and so does opening one
-booking with its Booking ID.
+A login lasts 30 days. Opening one booking with its Booking ID stays possible. Booking without an
+account was possible too, until ADR-0014.
 
 ## Options considered
 

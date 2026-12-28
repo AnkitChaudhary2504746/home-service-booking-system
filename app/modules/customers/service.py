@@ -25,10 +25,10 @@ class CustomerService:
         return customer
 
     def find_or_add(self, data: CustomerCreate) -> Customer:
-        """Used by the public booking form, as part of saving the booking.
+        """Used when booking, as part of saving the booking.
 
-        An existing customer is returned unchanged: the form is open to everyone, so it
-        must not be able to overwrite somebody's details.
+        An existing customer is returned unchanged: a visit can be at another address, or be
+        booked for somebody else in the family.
         """
         self._customers.add_if_new(**data.model_dump())
         return self._customers.get_by_email(data.email)
