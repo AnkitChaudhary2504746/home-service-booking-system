@@ -30,12 +30,14 @@ class CustomerCreate(BaseModel):
 
 
 class CustomerUpdate(PartialUpdate):
+    """The email is missing on purpose, for every role. It is the customer's login: whoever could
+    change it to their own address could log in as this customer."""
+
     model_config = ConfigDict(
         json_schema_extra={"example": {"address": "34 Example Road, Ahmedabad"}}
     )
 
     name: PersonName | None = None
-    email: EmailAddress | None = None
     mobile_number: MobileNumber | None = None
     address: Address | None = None
 

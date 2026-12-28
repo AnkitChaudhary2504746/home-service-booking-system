@@ -44,8 +44,14 @@ def end() -> None:
     st.session_state["me_new_cookie"] = None
 
 
-def expire() -> None:
-    """The backend ended this login. What the customer chose on the page stays."""
+def expire(*, keep: tuple[str, ...]) -> None:
+    """The backend ended this login. Somebody else may log in next, in the same tab.
+
+    So everything is forgotten, except what is listed in `keep` by the start of its name. Listing
+    what to forget instead would miss whatever is added later.
+    """
+    for key in [key for key in st.session_state if not str(key).startswith(keep)]:
+        del st.session_state[key]
     st.session_state["me"] = None
     st.session_state["me_new_cookie"] = None
     st.session_state["login_ended"] = True

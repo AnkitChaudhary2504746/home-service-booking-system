@@ -43,8 +43,8 @@ bookings would still block the calendar for a while.
 - **Staff can still book for a customer on the phone,** with the customer's email address. That customer
   sees the visit after logging in with this address.
 - **The name and the address can differ from the account,** for example for a visit to one's parents.
-- **If the login ends while somebody fills in the form,** nothing is booked. The service and the time stay,
-  but the name and the address are removed, because somebody else may log in next.
+- **If the login ends while somebody fills in the form,** nothing is booked. Only the service and the time
+  stay. Everything else is removed, because somebody else may log in next.
 
 ## Consequences
 

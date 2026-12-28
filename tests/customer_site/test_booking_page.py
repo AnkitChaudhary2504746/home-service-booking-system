@@ -10,6 +10,7 @@ from sqlalchemy import update
 
 from app.modules.accounts.models import CustomerLogin
 from customer_site import login_cookie
+from customer_site.views.book import PERSON
 from tests.customer_site.visitor import (
     EMAIL,
     book_visit,
@@ -120,7 +121,29 @@ def test_a_login_that_ended_elsewhere_books_nothing(page, client, db):
     assert "Your login has ended." in text(page)
     assert "3. Log in or register" in text(page)
     assert "Not chosen yet" not in text(page)
-    assert "book_name" not in page.session_state  # somebody else may log in next
+
+
+def test_the_next_person_in_the_same_tab_sees_nothing_of_the_last_one(page, client, book, db):
+    """The login ends while they book, and then somebody else logs in at the same computer."""
+    book(starts_at=f"{MONDAY}T11:00", address="1 Secret Street")
+    log_in(page, client)
+    go_to(page, "My details")
+    go_to(page, "Book a visit")
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
+    page.text_area(key="book_issue_description").set_value("My secret problem").run()
+    db.execute(update(CustomerLogin).values(token_expires_at=datetime.now(UTC)))
+    db.commit()
+    click(page, "Book this visit")
+    assert "Your login has ended." in text(page)
+
+    enter_code(page, client, "next@example.com")
+
+    assert page.text_area(key="book_issue_description").value == ""
+    assert page.text_input(key="book_address").value == ""
+    go_to(page, "My details")
+    assert "Welcome! Who are you?" in text(page)
+    assert [page.text_input(key=f"profile_{name}").value for name in PERSON] == ["", "", ""]
 
 
 def test_a_service_and_a_time_are_needed(page, client):

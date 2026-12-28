@@ -59,7 +59,8 @@ exactly one such role, and it cannot be changed or deleted. Only its people mana
   the same moment wait for each other, and the second is refused. So one admin always remains.
 - **Changes count at once,** because the role is read from the database for every request.
 - **Codes in emails are hidden** without full access: with a login code, anyone could log in as
-  that customer.
+  that customer. For the same reason, only full access can change the wording of the two emails that
+  contain a code. Otherwise somebody could put the code into a link to their own website.
 - **Tests try every admin endpoint with every kind of role,** against a list written by hand.
 
 ## Consequences

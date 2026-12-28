@@ -27,12 +27,19 @@ def test_customer_is_saved_and_can_be_updated(client, customer):
 
 
 def test_duplicate_email_is_rejected(client, customer):
-    other = client.post(URL, json={**VALID, "email": "other@example.com"}).json()
+    duplicate = client.post(URL, json=VALID)
+    assert duplicate.status_code == 409
+    assert duplicate.json() == {"detail": "A customer with this email already exists"}
 
-    assert client.post(URL, json=VALID).status_code == 409
-    changed = client.patch(f"{URL}/{other['id']}", json={"email": customer["email"]})
-    assert changed.status_code == 409
-    assert changed.json() == {"detail": "A customer with this email already exists"}
+
+@pytest.mark.parametrize("email", ["attacker@example.com", "customer@example.com"])
+def test_nobody_can_change_the_email(client, customer, email):
+    """It is the customer's login. `client` is an admin with full access, and even they cannot."""
+    change = {"address": "34 New Road", "email": email}
+
+    assert client.patch(f"{URL}/{customer['id']}", json=change).status_code == 422
+
+    assert client.get(f"{URL}/{customer['id']}").json() == customer
 
 
 @pytest.mark.parametrize(

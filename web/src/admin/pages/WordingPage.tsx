@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { NavLink, useParams } from "react-router";
-import { useCan } from "../../api/access";
+import { useCan, useMe } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave, useSettings } from "../../api/hooks";
 import type { EmailKind, EmailTemplate } from "../../api/types";
@@ -49,7 +49,11 @@ export function WordingPage() {
 
 function Editor({ template }: { template: EmailTemplate }) {
   const { company_name, currency, timezone } = useSettings();
-  const canChange = useCan()("emails", "manage");
+  const canWrite = useCan()("emails", "manage");
+  // Whoever writes these emails could send the code somewhere else.
+  const { role } = useMe();
+  const isProtected = template.placeholders.includes("code") && !role.full_access;
+  const canChange = canWrite && !isProtected;
   const [subject, setSubject] = useState(template.subject);
   const [body, setBody] = useState(template.body);
   const [isActive, setIsActive] = useState(template.is_active);
@@ -123,6 +127,11 @@ function Editor({ template }: { template: EmailTemplate }) {
             />
           )}
         </div>
+        {canWrite && isProtected && (
+          <p className="note">
+            This email contains a secret code, so only people with full access can change it.
+          </p>
+        )}
         <Field label="Subject" error={fieldError(save.error, "subject")}>
           {(props) => (
             <input

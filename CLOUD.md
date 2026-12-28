@@ -317,7 +317,7 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/admin/services/{id}/available-providers` | Who is free at an exact time |
 | GET | `/api/v1/admin/provider-days` | Working time and time off of all providers on one day |
 | GET, POST | `/api/v1/admin/customers` | List, search or add customers |
-| GET, PATCH | `/api/v1/admin/customers/{id}` | View or update a customer |
+| GET, PATCH | `/api/v1/admin/customers/{id}` | View or update a customer; the email is their login and cannot change |
 | GET | `/api/v1/admin/bookings` | List bookings; filter by status, day, customer, provider or service, or only late ones |
 | POST | `/api/v1/admin/bookings` | Book for a customer on the phone; no limit per visitor |
 | GET | `/api/v1/admin/bookings/{booking_id}` | One booking with its history |

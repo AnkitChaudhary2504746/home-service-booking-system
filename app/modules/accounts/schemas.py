@@ -42,7 +42,7 @@ class LoginToken(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    """The email is missing on purpose: it is the login, so only an admin can change it."""
+    """The email is missing on purpose: it is the login, so nobody can change it."""
 
     model_config = ConfigDict(
         extra="forbid",

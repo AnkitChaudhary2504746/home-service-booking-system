@@ -15,6 +15,8 @@ from customer_site.time_picker import choose_time, suggest
 
 ALL = 0  # the category filter that shows everything
 PERSON = ("name", "mobile_number", "address")
+# The service and the time. They say nothing about the person who chose them.
+CHOICE = ("book_category", "book_service", "book_week", "book_day_", "book_time_")
 NOT_OFFERED = "The service you chose is no longer offered. Please choose another one."
 CHANGED = "This service was just changed. Nothing was booked. Please check your ticket."
 
@@ -201,9 +203,7 @@ def _submit(service: api.Service | None, starts_at: datetime | None, login: sess
         )
     except (api.ApiError, api.Unavailable) as exc:
         if isinstance(exc, api.ApiError) and exc.status == 401:
-            # Somebody else may log in next, so only the service and the time stay.
-            session.expire()
-            forget("book_filled_in", *(f"book_{name}" for name in PERSON))
+            session.expire(keep=CHOICE)
         else:
             st.session_state["book_problem"] = exc
         return

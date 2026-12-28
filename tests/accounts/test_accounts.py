@@ -345,6 +345,19 @@ def test_somebody_elses_booking_looks_like_it_does_not_exist(
     assert unchanged["status"] == "confirmed"
 
 
+def test_staff_cannot_take_over_the_account_of_a_customer(client, book, log_in):
+    """By changing the email, logging in with it, and changing it back."""
+    booking = book()
+    [customer] = client.get(f"{ADMIN}/customers").json()["items"]
+    own_address = {"email": "staff@example.com"}
+    assert client.patch(f"{ADMIN}/customers/{customer['id']}", json=own_address).status_code == 422
+
+    login = log_in("staff@example.com")
+
+    assert references(client, login) == []
+    assert client.get(f"{ME}/bookings/{booking['reference']}", headers=login).status_code == 404
+
+
 def test_a_login_does_not_open_the_admin_side(visitor, log_in):
     assert visitor.get(f"{ADMIN}/bookings", headers=log_in()).status_code == 401
 

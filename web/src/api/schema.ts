@@ -672,7 +672,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Customer */
+        /**
+         * Update Customer
+         * @description Everything but the email: it is the customer's login, so nobody can change it.
+         */
         patch: operations["update_customer_api_v1_admin_customers__customer_id__patch"];
         trace?: never;
     };
@@ -1058,6 +1061,8 @@ export interface paths {
         /**
          * Update Template
          * @description Change the wording, or switch an email off with `is_active`.
+         *
+         *     The emails that contain a code can only be changed with full access.
          */
         patch: operations["update_template_api_v1_admin_email_templates__kind__patch"];
         trace?: never;
@@ -1867,6 +1872,8 @@ export interface components {
         };
         /**
          * CustomerUpdate
+         * @description The email is missing on purpose, for every role. It is the customer's login: whoever could
+         *     change it to their own address could log in as this customer.
          * @example {
          *       "address": "34 Example Road, Ahmedabad"
          *     }
@@ -1874,8 +1881,6 @@ export interface components {
         CustomerUpdate: {
             /** Name */
             name?: string | null;
-            /** Email */
-            email?: string | null;
             /** Mobile Number */
             mobile_number?: string | null;
             /** Address */
@@ -2237,7 +2242,7 @@ export interface components {
         };
         /**
          * ProfileUpdate
-         * @description The email is missing on purpose: it is the login, so only an admin can change it.
+         * @description The email is missing on purpose: it is the login, so nobody can change it.
          * @example {
          *       "address": "12 Example Street, Ahmedabad",
          *       "mobile_number": "+91 98765 00001",
@@ -4701,15 +4706,6 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

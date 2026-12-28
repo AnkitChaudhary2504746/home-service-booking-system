@@ -46,8 +46,7 @@ def get_customer(customer_id: PathId, customers: Customers) -> Customer:
     return customers.get_customer(customer_id)
 
 
-@admin_router.patch(
-    "/{customer_id}", response_model=CustomerAdmin, responses={**NOT_FOUND, **CONFLICT}
-)
+@admin_router.patch("/{customer_id}", response_model=CustomerAdmin, responses=NOT_FOUND)
 def update_customer(customer_id: PathId, data: CustomerUpdate, customers: Customers) -> Customer:
+    """Everything but the email: it is the customer's login, so nobody can change it."""
     return customers.update_customer(customer_id, data)

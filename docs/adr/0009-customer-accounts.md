@@ -63,7 +63,9 @@ working email nobody can log in.
 - **Only hashes** of codes and access tokens are stored. Logging out ends the token in the
   database, so a copy of it is worthless.
 - **Somebody else's booking** gives the same "not found" as one that does not exist.
-- **The email address cannot be changed** by the customer, because it is the proof of ownership.
+- **Nobody can change the email address,** neither the customer nor staff nor an admin, because it is the
+  proof of ownership. At first, staff could. Then they could enter their own address, log in as the
+  customer, and change it back. With a wrong address, book again with the right one and cancel the old visit.
 - **In the browser** the token is kept in a cookie that scripts cannot read (`HttpOnly`) and that
   other websites cannot use (`SameSite=Strict`). A script cannot set such a cookie, so Streamlit's
   own server does it at `/login-cookie`. The token is in the page only for the moment this takes.
@@ -73,7 +75,8 @@ working email nobody can log in.
 - **Easier:** customers find all visits in one place, and the booking form fills itself in.
 - **Harder:** whoever can read a customer's email can log in as them. A password reset by email has
   the same weakness.
-- **Revisit:** log out on all devices, and changing the email address.
+- **Revisit:** log out on all devices, and a safe way to change the email address, which has to be
+  confirmed from the old one.
 
 ## Action items
 

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
+from app.core.exceptions import ConflictError, ForbiddenError, InvalidInputError, NotFoundError
 from app.core.schemas import in_timezone
 from app.modules.business.service import BusinessSettingsService
 from app.modules.notifications.models import (
@@ -139,7 +139,13 @@ class NotificationService:
     def list_templates(self) -> list[EmailTemplateAdmin]:
         return [self._describe_template(t) for t in self._notifications.list_templates()]
 
-    def update_template(self, kind: EmailKind, data: EmailTemplateUpdate) -> EmailTemplateAdmin:
+    def update_template(
+        self, kind: EmailKind, data: EmailTemplateUpdate, *, may_change_codes: bool
+    ) -> EmailTemplateAdmin:
+        """Who writes the email with the code can also put the code into a link to their own
+        website. So this needs the same access as seeing the codes."""
+        if kind in CODE_KINDS and not may_change_codes:
+            raise ForbiddenError("Only full access can change an email that contains a code")
         for text in (data.subject, data.body):
             unknown = find_unknown_placeholders(kind, text or "")
             if unknown:

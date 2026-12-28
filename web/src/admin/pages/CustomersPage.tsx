@@ -227,10 +227,11 @@ function CustomerForm({
     email: customer?.email ?? "",
     address: customer?.address ?? "",
   });
+  const { email: _, ...changeable } = form;
   const save = useSave(
     () =>
       customer
-        ? api<Customer>("PATCH", `/admin/customers/${customer.id}`, { body: form })
+        ? api<Customer>("PATCH", `/admin/customers/${customer.id}`, { body: changeable })
         : api<Customer>("POST", "/admin/customers", { body: form }),
     (saved) => {
       toast(customer ? "Changes saved." : `${saved.name} added.`);
@@ -271,7 +272,26 @@ function CustomerForm({
       >
         {input("name", "Full name", "text")}
         {input("mobile_number", "Mobile number", "tel")}
-        {input("email", "Email", "email", true)}
+        <Field
+          label="Email"
+          error={fieldError(save.error, "email")}
+          hint={
+            customer
+              ? "This is how the customer logs in, so nobody can change it."
+              : "The customer logs in with this address. It cannot be changed later."
+          }
+          wide
+        >
+          {(props) => (
+            <input
+              {...props}
+              type="email"
+              value={form.email}
+              disabled={Boolean(customer)}
+              onChange={(event) => setForm({ ...form, email: event.target.value })}
+            />
+          )}
+        </Field>
         {input("address", "Address", "text", true)}
       </Form>
     </Dialog>

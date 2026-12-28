@@ -72,7 +72,10 @@ def list_templates(notifications: Notifications) -> list[EmailTemplateAdmin]:
 
 @admin_router.patch("/email-templates/{kind}", response_model=EmailTemplateAdmin)
 def update_template(
-    kind: EmailKind, data: EmailTemplateUpdate, notifications: Notifications
+    kind: EmailKind, data: EmailTemplateUpdate, notifications: Notifications, admin: CurrentAdmin
 ) -> EmailTemplateAdmin:
-    """Change the wording, or switch an email off with `is_active`."""
-    return notifications.update_template(kind, data)
+    """Change the wording, or switch an email off with `is_active`.
+
+    The emails that contain a code can only be changed with full access.
+    """
+    return notifications.update_template(kind, data, may_change_codes=admin.role.full_access)
