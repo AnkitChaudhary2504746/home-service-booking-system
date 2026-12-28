@@ -20,7 +20,7 @@ def show(business: api.Business, pages: Pages) -> None:
         login_form.show(pages)
         return
     if login.profile is None:
-        profile.ask_new_customer()
+        profile.ask_new_customer(business)
         return
     try:
         if reference := st.session_state.get("account_open"):

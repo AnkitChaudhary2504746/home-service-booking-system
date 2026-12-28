@@ -1,7 +1,9 @@
 """What an admin changes must show on the customer's open page, without a delay."""
 
 import pytest
+from sqlalchemy import update
 
+from app.modules.providers.models import Provider
 from customer_site import api
 from tests.customer_site.visitor import (
     book_visit,
@@ -138,7 +140,7 @@ def test_the_admin_writes_the_headline_and_the_contact_details(page, client):
 
 
 def test_both_sides_show_the_same_status_and_provider(
-    page, client, create_provider, service, set_hours, make_late
+    page, client, db, create_provider, service, set_hours, make_late
 ):
     book_visit(page, client)
     [booking] = bookings(client)
@@ -149,9 +151,10 @@ def test_both_sides_show_the_same_status_and_provider(
     assert "9:30 AM with Test Provider" in text(page)
 
     # Somebody else takes the job: the customer's open page follows.
-    second = create_provider(
-        name="Second <Provider>", email="second@example.com", service_ids=[service["id"]]
-    )
+    second = create_provider(name="Second", email="second@example.com", service_ids=[service["id"]])
+    # A name from before the rules for names.
+    db.execute(update(Provider).where(Provider.id == second["id"]).values(name="Second <Provider>"))
+    db.commit()
     set_hours(second, {"weekday": "monday", "start_time": "09:00", "end_time": "12:00"})
     url = f"{ADMIN}/bookings/{booking['reference']}"
     changed = client.post(f"{url}/assign", json={"provider_id": second["id"]}).json()

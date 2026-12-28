@@ -25,7 +25,7 @@ def main() -> None:
     st.set_page_config(
         page_title=business.company_name, page_icon=":material/home_repair_service:", layout="wide"
     )
-    theme.apply()
+    theme.apply(business)
 
     # The views get all pages, so that each can send the customer to another one.
     pages = Pages(
@@ -35,7 +35,9 @@ def main() -> None:
             title="My bookings" if login else "Log in",
             url_path="my-bookings",
         ),
-        profile=st.Page(lambda: profile.show(pages), title="My details", url_path="my-details"),
+        profile=st.Page(
+            lambda: profile.show(business, pages), title="My details", url_path="my-details"
+        ),
         one_booking=st.Page(
             lambda: one_booking.show(business), title="Open one booking", url_path="booking"
         ),

@@ -42,6 +42,8 @@ class Business(BaseModel):
     currency: str
     customer_change_notice_minutes: int
     booking_days_ahead: int
+    country_code: str
+    mobile_digits: int
     booking_headline: str
     booking_intro: str
     contact_phone: str

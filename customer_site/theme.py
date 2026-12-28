@@ -10,14 +10,21 @@ from streamlit.navigation.page import StreamlitPage
 from customer_site.api import Business
 
 STYLES = Path(__file__).with_name("theme.css")
-MOVEMENT = Path(__file__).with_name("smooth.js")
+SCRIPTS = [Path(__file__).with_name(name) for name in ("smooth.js", "fields.js")]
 
 
-def apply() -> None:
+def apply(business: Business | None = None) -> None:
     st.html(STYLES)
-    with st.container(key="movement"):
-        # The browser runs it once. It is our own file: nothing in it comes from a customer.
-        st.html(f"<script>{MOVEMENT.read_text()}</script>", unsafe_allow_javascript=True)
+    if business:
+        # For the styles and for fields.js. The backend only accepts "+" and digits here.
+        st.html(
+            f'<style>:root {{ --country-code: "{escape(business.country_code)}"; '
+            f"--mobile-digits: {business.mobile_digits}; }}</style>"
+        )
+    with st.container(key="scripts"):
+        for script in SCRIPTS:
+            # The browser runs it once. It is our own file: nothing in it comes from a customer.
+            st.html(f"<script>{script.read_text()}</script>", unsafe_allow_javascript=True)
 
 
 def header(company: str, pages: Mapping[StreamlitPage, str], current: StreamlitPage) -> None:

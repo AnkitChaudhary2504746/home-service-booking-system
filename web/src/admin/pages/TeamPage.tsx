@@ -7,7 +7,9 @@ import type { Admin, Page, Role } from "../../api/types";
 import { count } from "../../lib/format";
 import { Confirm } from "../../ui/Confirm";
 import { Dialog } from "../../ui/Dialog";
+import { email, onlyEmail, onlyName, password, personName } from "../../lib/checks";
 import { ErrorNote, Field, fieldError, Form } from "../../ui/Form";
+import { useChecks } from "../../ui/useChecks";
 import { ActiveTag, Avatar, Button, Loaded, PageHeader, Tag } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
 import { RoleForm, summaryOf } from "./RoleForm";
@@ -187,15 +189,24 @@ function NewPerson({ roles, onClose }: { roles: Role[]; onClose: () => void }) {
       onClose();
     },
   );
+  const checks = useChecks(
+    {
+      name: personName(form.name),
+      email: email(form.email),
+      password: password(form.password),
+    },
+    save.error,
+  );
+  const allowed = { name: onlyName, email: onlyEmail, password: (typed: string) => typed };
   const input = (name: "name" | "email" | "password", label: string, hint?: string) => (
-    <Field label={label} hint={hint} error={fieldError(save.error, name)}>
+    <Field label={label} hint={hint} {...checks.at(name)}>
       {(props) => (
         <input
           {...props}
           type={name === "name" ? "text" : name}
           autoComplete={name === "password" ? "new-password" : "off"}
           value={form[name]}
-          onChange={(event) => setForm({ ...form, [name]: event.target.value })}
+          onChange={(event) => setForm({ ...form, [name]: allowed[name](event.target.value) })}
         />
       )}
     </Field>
@@ -220,7 +231,11 @@ function NewPerson({ roles, onClose }: { roles: Role[]; onClose: () => void }) {
         </>
       }
     >
-      <Form id="person" onSubmit={() => form.role_id && save.mutate(undefined)} error={save.error}>
+      <Form
+        id="person"
+        onSubmit={() => checks.pass() && form.role_id && save.mutate(undefined)}
+        error={save.error}
+      >
         {input("name", "Full name")}
         {input("email", "Email", "They log in with it.")}
         <RoleField
@@ -264,6 +279,7 @@ function EditPerson({
       onClose();
     },
   );
+  const checks = useChecks({ name: personName(name) }, save.error);
   return (
     <Dialog
       title={`Edit ${person.name}`}
@@ -278,14 +294,18 @@ function EditPerson({
         </>
       }
     >
-      <Form id="person" onSubmit={() => save.mutate(undefined)} error={save.error}>
-        <Field label="Full name" error={fieldError(save.error, "name")}>
+      <Form
+        id="person"
+        onSubmit={() => checks.pass() && save.mutate(undefined)}
+        error={save.error}
+      >
+        <Field label="Full name" {...checks.at("name")}>
           {(props) => (
             <input
               {...props}
               type="text"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => setName(onlyName(event.target.value))}
             />
           )}
         </Field>
@@ -302,14 +322,15 @@ function EditPerson({
 }
 
 function NewPassword({ person, onClose }: { person: Admin; onClose: () => void }) {
-  const [password, setPassword] = useState("");
+  const [typed, setTyped] = useState("");
   const save = useSave(
-    () => api<Admin>("PATCH", `/admin/admins/${person.id}`, { body: { password } }),
+    () => api<Admin>("PATCH", `/admin/admins/${person.id}`, { body: { password: typed } }),
     (saved) => {
       toast(`New password set for ${saved.name}.`);
       onClose();
     },
   );
+  const checks = useChecks({ password: password(typed) }, save.error);
   return (
     <Dialog
       title={`New password for ${person.name}`}
@@ -324,19 +345,23 @@ function NewPassword({ person, onClose }: { person: Admin; onClose: () => void }
         </>
       }
     >
-      <Form id="person" onSubmit={() => save.mutate(undefined)} error={save.error}>
+      <Form
+        id="person"
+        onSubmit={() => checks.pass() && save.mutate(undefined)}
+        error={save.error}
+      >
         <Field
           label="New password"
           hint="At least 10 characters. They are logged out everywhere."
-          error={fieldError(save.error, "password")}
+          {...checks.at("password")}
         >
           {(props) => (
             <input
               {...props}
               type="password"
               autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
             />
           )}
         </Field>

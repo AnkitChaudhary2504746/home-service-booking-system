@@ -24,6 +24,7 @@ Design decisions:
 - [ADR-0012: Bookings are confirmed at once, and customers see who comes](docs/adr/0012-confirmed-at-once.md)
 - [ADR-0013: Limits per visitor](docs/adr/0013-limits-per-visitor.md)
 - [ADR-0014: Customers need an account to book](docs/adr/0014-account-needed-to-book.md)
+- [ADR-0015: Checking what people type](docs/adr/0015-checking-what-people-type.md)
 
 ## Structure
 
@@ -81,6 +82,8 @@ customer_site/          the booking page; it only uses the public API
   time_picker.py        choose a day and a free time
   calendar_file.py      a visit as a calendar file
   form_fields.py        fields about a person and their error messages
+  checks.py             what is wrong with what a customer typed
+  fields.js             what can be typed into a field
   api.py                calls to the backend
   formatting.py         prices, times and texts
   theme.py, theme.css   header, job ticket and styles
@@ -90,7 +93,7 @@ customer_site/          the booking page; it only uses the public API
 web/                    the web pages (React and TypeScript)
   src/
     api/                calls to the backend; schema.ts is generated from it
-    lib/                times, weekly hours, money
+    lib/                times, weekly hours, money, checks for every field
     ui/                 buttons, forms and windows for every page
     admin/              the admin page: one file per screen in pages/
 ```
@@ -334,7 +337,7 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/admin/email-delivery` | Are emails really sent, or kept in the test inbox? |
 | GET | `/api/v1/admin/email-templates` | The wording of every email |
 | PATCH | `/api/v1/admin/email-templates/{kind}` | Change the wording or switch an email off |
-| GET, PATCH | `/api/v1/admin/settings` | Company name, time zone, currency, slot spacing, notice for changes, how far ahead visits can be booked, texts and contact details of the booking page |
+| GET, PATCH | `/api/v1/admin/settings` | Company name, time zone, currency, slot spacing, notice for changes, how far ahead visits can be booked, country code and length of mobile numbers, texts and contact details of the booking page |
 | GET | `/api/v1/business` | Customers: company name, contact details and texts of the booking page |
 | GET | `/api/v1/categories` | Customers: list active categories |
 | GET | `/api/v1/services` | Customers: list active services |

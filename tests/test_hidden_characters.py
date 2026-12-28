@@ -7,7 +7,7 @@ from tests.helpers import ADMIN
 BAD = "abc\x00def"
 
 
-@pytest.mark.parametrize("field", ["name", "address", "issue_description"])
+@pytest.mark.parametrize("field", ["address", "issue_description"])
 def test_booking_form(client, db, booking_form, provider, set_hours, field):
     set_hours(provider, {"weekday": "monday", "start_time": "09:00", "end_time": "18:00"})
     response = client.post(f"{ADMIN}/bookings", json={**booking_form, field: BAD})

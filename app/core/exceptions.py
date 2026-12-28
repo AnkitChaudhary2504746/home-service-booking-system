@@ -19,6 +19,10 @@ class AppError(Exception):
         self.message = message
         self.extra = extra
 
+    @property
+    def content(self) -> dict[str, object]:
+        return {"detail": self.message, **self.extra}
+
 
 class NotFoundError(AppError):
     status_code = status.HTTP_404_NOT_FOUND
@@ -53,10 +57,26 @@ class InvalidInputError(AppError):
     status_code = 422
 
 
+class InvalidFieldError(AppError):
+    """Like InvalidInputError, for one field. The answer has the same form as for a value of the
+    wrong shape, so the pages show it next to the field."""
+
+    status_code = 422
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+
+    @property
+    def content(self) -> dict[str, object]:
+        problem = {"type": "value_error", "loc": ["body", self.field], "msg": self.message}
+        return {"detail": [problem]}
+
+
 def _handle_app_error(_: Request, exc: AppError) -> JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
-        content={"detail": exc.message, **exc.extra},
+        content=exc.content,
         headers=exc.headers,
     )
 

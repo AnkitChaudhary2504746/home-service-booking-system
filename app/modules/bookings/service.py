@@ -93,6 +93,7 @@ class BookingService:
         self._providers = ProviderService(db)
 
     def create_booking(self, data: BookingCreate) -> BookingConfirmation:
+        mobile_number = self._business.read_mobile_number(data.mobile_number)
         service = self._catalog.get_available_service(data.service_id)
         timezone = self._business.get_timezone()
         starts_at = to_utc(data.starts_at, timezone)
@@ -103,7 +104,7 @@ class BookingService:
             CustomerCreate(
                 name=data.name,
                 email=data.email,
-                mobile_number=data.mobile_number,
+                mobile_number=mobile_number,
                 address=data.address,
             )
         )
@@ -118,7 +119,7 @@ class BookingService:
             starts_at=starts_at,
             ends_at=starts_at + service.duration,
             contact_name=data.name,
-            contact_mobile_number=data.mobile_number,
+            contact_mobile_number=mobile_number,
             address=data.address,
             issue_description=data.issue_description,
             price=service.price,

@@ -61,8 +61,8 @@ gain here, and B can become C later without changing the app itself.
 ## Other decisions
 
 - **The API stays the only gate.** The page holds no secrets and enforces nothing by itself.
-- **Rules live in the backend.** The page shows the server's answer next to the right field instead
-  of repeating the rules.
+- **Rules live in the backend.** The page shows the server's answer next to the right field. Since
+  ADR-0015, it also checks simple rules itself, to say sooner what is wrong.
 - **The login token** is kept in `sessionStorage`: it survives a refresh and ends with the tab.
   A strict Content Security Policy blocks scripts and requests from anywhere else.
 - **Times** are always shown in the business time zone, never the browser's.

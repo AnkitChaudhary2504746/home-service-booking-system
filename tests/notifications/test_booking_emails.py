@@ -86,13 +86,15 @@ def test_the_customer_is_told_when_somebody_else_comes(
     assert "second@example.com" not in changed["body"]
 
 
-def test_customer_text_cannot_break_the_email(book, emails):
-    book(name="{price}\r\nBcc: other@example.com")
+def test_customer_text_cannot_break_the_email(client, book, emails):
+    template = f"{ADMIN}/email-templates/booking_created"
+    assert client.patch(template, json={"subject": "Visit at {address}"}).status_code == 200
+    book(address="{price}\r\nBcc: other@example.com")
 
     [email] = emails()
 
     assert "\n" not in email["subject"]
-    assert "Hello {price}" in email["body"]  # shown as typed, not treated as a placeholder
+    assert "{price}" in email["body"]  # shown as typed, not treated as a placeholder
 
 
 # Templates

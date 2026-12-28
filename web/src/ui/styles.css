@@ -347,6 +347,28 @@ textarea {
   gap: 12px;
 }
 
+/* A fixed part in front of what is typed, such as +91 */
+.with-prefix {
+  display: grid;
+  grid-template-columns: auto 1fr;
+}
+
+.with-prefix > span {
+  display: grid;
+  place-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: #e9eeec;
+  font-weight: 600;
+}
+
+.with-prefix > input {
+  min-width: 0;
+  border-radius: 0 8px 8px 0;
+}
+
 .field-note {
   display: block;
   font-size: 13px;

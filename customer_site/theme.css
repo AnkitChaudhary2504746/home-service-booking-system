@@ -154,10 +154,20 @@
 .card .facts { display: flex; gap: 16px; align-items: baseline; color: #465852; }
 .card .facts strong { font-size: 20px; font-weight: 600; color: #10201d; }
 
-.st-key-details, [data-testid="stForm"] {
+.st-key-details, .st-key-profile, [data-testid="stForm"] {
   background: #fff; border: 1px solid #d3ddda; border-radius: 12px; padding: 24px;
 }
 .field-error { margin-top: -8px; font-size: 14px; font-weight: 500; color: #a3261b; }
+/* The message is always right after its field: see form_fields.py */
+.stElementContainer:has(+ .stElementContainer .field-error) :is([data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"]) {
+  border-color: #a3261b; background: #fdf1ef;
+}
+/* The fixed code in front of a mobile number. It is a setting: see theme.py */
+[class*="_mobile_number"] [data-testid="stTextInputRootElement"]::before {
+  content: var(--country-code); display: grid; place-items: center; align-self: stretch;
+  padding: 0 12px; border-right: 1px solid #aebdb8; background: #eef3f1; font-weight: 600;
+}
+textarea:focus-visible { outline-offset: -3px !important; border-radius: 8px; }
 
 .visit { display: flex; gap: 20px; align-items: center; }
 .visit .card { flex: 1; gap: 6px; }
@@ -212,7 +222,7 @@
   [class*="st-key-days-"] button p { font-size: 12.5px; }
   [class*="st-key-days-"] button strong { font-size: 20px; }
   [class*="st-key-times-"] { grid-template-columns: repeat(3, 1fr); }
-  .st-key-details, [data-testid="stForm"] { padding: 18px 16px; }
+  .st-key-details, .st-key-profile, [data-testid="stForm"] { padding: 18px 16px; }
   .visit { gap: 14px; }
   .visit .go { font-size: 0; }
   .visit .go::after { font-size: 20px; margin: 0; }
@@ -269,7 +279,7 @@
 
 /* One movement for every click: see smooth.js. Whatever has a name here glides from its old place to
    the new one, and everything else fades. */
-[data-testid="stLayoutWrapper"]:has(> .st-key-movement) { display: none; }
+[data-testid="stLayoutWrapper"]:has(> .st-key-scripts) { display: none; }
 /* A name also gives an element a layer of its own. The header contains the menu of the phone, which
    has to stay above everything else. */
 .st-key-header { view-transition-name: header; position: relative; z-index: 5; }

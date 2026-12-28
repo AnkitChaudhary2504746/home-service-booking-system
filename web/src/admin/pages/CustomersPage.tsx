@@ -7,7 +7,9 @@ import type { Booking, Customer, Page } from "../../api/types";
 import { count } from "../../lib/format";
 import { dayOf, friendlyDay, nowIn, timeLabel } from "../../lib/time";
 import { Dialog } from "../../ui/Dialog";
-import { Field, fieldError, Form } from "../../ui/Form";
+import { email, fullMobile, mobile, onlyEmail, onlyName, personName, text } from "../../lib/checks";
+import { Field, Form } from "../../ui/Form";
+import { MobileInput } from "../../ui/MobileInput";
 import {
   Avatar,
   Button,
@@ -19,6 +21,7 @@ import {
   SearchBox,
 } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
+import { useChecks } from "../../ui/useChecks";
 import { StatusTag } from "../booking/status";
 import { useFilters, usePanel } from "../panels";
 
@@ -221,9 +224,10 @@ function CustomerForm({
   onClose: () => void;
   onSaved: (customer: Customer) => void;
 }) {
+  const settings = useSettings();
   const [form, setForm] = useState({
     name: customer?.name ?? "",
-    mobile_number: customer?.mobile_number ?? "",
+    mobile_number: fullMobile(customer?.mobile_number ?? "", settings),
     email: customer?.email ?? "",
     address: customer?.address ?? "",
   });
@@ -238,17 +242,14 @@ function CustomerForm({
       onSaved(saved);
     },
   );
-  const input = (name: keyof typeof form, label: string, type: string, wide = false) => (
-    <Field label={label} error={fieldError(save.error, name)} wide={wide}>
-      {(props) => (
-        <input
-          {...props}
-          type={type}
-          value={form[name]}
-          onChange={(event) => setForm({ ...form, [name]: event.target.value })}
-        />
-      )}
-    </Field>
+  const checks = useChecks(
+    {
+      name: personName(form.name),
+      mobile_number: mobile(settings)(form.mobile_number),
+      email: customer ? undefined : email(form.email),
+      address: text(5, 500)(form.address),
+    },
+    save.error,
   );
 
   return (
@@ -267,14 +268,32 @@ function CustomerForm({
       <Form
         id="customer"
         className="form form-grid"
-        onSubmit={() => save.mutate(undefined)}
+        onSubmit={() => checks.pass() && save.mutate(undefined)}
         error={save.error}
       >
-        {input("name", "Full name", "text")}
-        {input("mobile_number", "Mobile number", "tel")}
+        <Field label="Full name" {...checks.at("name")}>
+          {(props) => (
+            <input
+              {...props}
+              type="text"
+              maxLength={100}
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: onlyName(event.target.value) })}
+            />
+          )}
+        </Field>
+        <Field label="Mobile number" {...checks.at("mobile_number")}>
+          {(props) => (
+            <MobileInput
+              {...props}
+              value={form.mobile_number}
+              onChange={(mobile_number) => setForm({ ...form, mobile_number })}
+            />
+          )}
+        </Field>
         <Field
           label="Email"
-          error={fieldError(save.error, "email")}
+          {...checks.at("email")}
           hint={
             customer
               ? "This is how the customer logs in, so nobody can change it."
@@ -288,11 +307,21 @@ function CustomerForm({
               type="email"
               value={form.email}
               disabled={Boolean(customer)}
-              onChange={(event) => setForm({ ...form, email: event.target.value })}
+              onChange={(event) => setForm({ ...form, email: onlyEmail(event.target.value) })}
             />
           )}
         </Field>
-        {input("address", "Address", "text", true)}
+        <Field label="Address" {...checks.at("address")} wide>
+          {(props) => (
+            <input
+              {...props}
+              type="text"
+              maxLength={500}
+              value={form.address}
+              onChange={(event) => setForm({ ...form, address: event.target.value })}
+            />
+          )}
+        </Field>
       </Form>
     </Dialog>
   );

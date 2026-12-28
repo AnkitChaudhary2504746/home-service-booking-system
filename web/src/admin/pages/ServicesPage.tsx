@@ -4,12 +4,14 @@ import { useCan } from "../../api/access";
 import { api } from "../../api/client";
 import { useGet, useSave, useSettings } from "../../api/hooks";
 import type { Category, Page, Service } from "../../api/types";
+import { onlyAmount, onlyDigits, price, text, whole } from "../../lib/checks";
 import { count, money } from "../../lib/format";
 import { durationLabel } from "../../lib/time";
 import { Dialog } from "../../ui/Dialog";
-import { ErrorNote, Field, fieldError, Form, Switch } from "../../ui/Form";
+import { ErrorNote, Field, Form, Switch } from "../../ui/Form";
 import { ActiveTag, Button, Empty, Loaded, PageHeader, Pager, SearchBox } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
+import { useChecks } from "../../ui/useChecks";
 import { useFilters } from "../panels";
 
 const SIZE = 100;
@@ -179,11 +181,20 @@ function ServiceForm({
       onClose();
     },
   );
-  const error = (name: string) => fieldError(save.error, name);
+  const checks = useChecks(
+    {
+      name: text(2, 100)(form.name),
+      category_id: form.category_id ? undefined : "Choose a category.",
+      price: price(form.price),
+      duration_minutes: whole(1, 1440)(form.duration_minutes),
+      description: text(1, 2000)(form.description),
+    },
+    save.error,
+  );
   const set =
-    (name: keyof typeof form) =>
+    (name: keyof typeof form, allowed = (typed: string) => typed) =>
     (event: { target: { value: string } }) =>
-      setForm({ ...form, [name]: event.target.value });
+      setForm({ ...form, [name]: allowed(event.target.value) });
 
   return (
     <Dialog
@@ -201,15 +212,15 @@ function ServiceForm({
       <Form
         id="service"
         className="form form-grid"
-        onSubmit={() => save.mutate(undefined)}
+        onSubmit={() => checks.pass() && save.mutate(undefined)}
         error={save.error}
       >
-        <Field label="Name" error={error("name")} wide>
+        <Field label="Name" {...checks.at("name")} wide>
           {(props) => <input {...props} type="text" value={form.name} onChange={set("name")} />}
         </Field>
         <Field
           label="Category"
-          error={error("category_id")}
+          {...checks.at("category_id")}
           hint={
             categories.length === 0 && (
               <button type="button" className="text-button" onClick={onAddCategory}>
@@ -231,20 +242,20 @@ function ServiceForm({
             </select>
           )}
         </Field>
-        <Field label={`Price (${currency})`} error={error("price")}>
+        <Field label={`Price (${currency})`} {...checks.at("price")}>
           {(props) => (
             <input
               {...props}
               type="text"
               inputMode="decimal"
               value={form.price}
-              onChange={set("price")}
+              onChange={set("price", onlyAmount)}
             />
           )}
         </Field>
         <Field
           label="Takes how many minutes?"
-          error={error("duration_minutes")}
+          {...checks.at("duration_minutes")}
           hint={
             Number(form.duration_minutes) >= 60 && durationLabel(Number(form.duration_minutes))
           }
@@ -255,13 +266,13 @@ function ServiceForm({
               type="text"
               inputMode="numeric"
               value={form.duration_minutes}
-              onChange={set("duration_minutes")}
+              onChange={set("duration_minutes", onlyDigits)}
             />
           )}
         </Field>
         <Field
           label="Description"
-          error={error("description")}
+          {...checks.at("description")}
           hint="Customers read this before they book."
           wide
         >
@@ -295,10 +306,15 @@ function Categories({ onClose }: { onClose: () => void }) {
       toast(`${category.name} added.`);
     },
   );
+  const added = useChecks({ name: text(2, 50)(name) }, add.error);
   return (
     <Dialog title="Categories" onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
-      <Form className="form inline-form" onSubmit={() => add.mutate(undefined)} error={add.error}>
-        <Field label="New category" error={fieldError(add.error, "name")}>
+      <Form
+        className="form inline-form"
+        onSubmit={() => added.pass() && add.mutate(undefined)}
+        error={add.error}
+      >
+        <Field label="New category" {...added.at("name")}>
           {(props) => (
             <input
               {...props}
@@ -338,6 +354,7 @@ function CategoryRow({ category }: { category: Category }) {
       toast("Category saved.");
     },
   );
+  const checks = useChecks({ name: text(2, 50)(name ?? "") }, save.error);
   return (
     <li>
       {name === null ? (
@@ -361,10 +378,10 @@ function CategoryRow({ category }: { category: Category }) {
       ) : (
         <Form
           className="form inline-form"
-          onSubmit={() => save.mutate({ name })}
+          onSubmit={() => checks.pass() && save.mutate({ name })}
           error={save.error}
         >
-          <Field label={`New name for ${category.name}`} error={fieldError(save.error, "name")}>
+          <Field label={`New name for ${category.name}`} {...checks.at("name")}>
             {(props) => (
               <input
                 {...props}

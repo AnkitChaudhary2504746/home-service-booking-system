@@ -1,9 +1,11 @@
 """Logging in, the list of bookings and the customer's own details."""
 
 import pytest
+from sqlalchemy import update
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
+from app.modules.customers.models import Customer
 from customer_site import login_cookie
 from tests.customer_site.visitor import (
     EMAIL,
@@ -67,7 +69,7 @@ def test_a_new_customer_registers_and_books(page, client):
     page.text_input(key="profile_mobile_number").set_value("12")
     page.text_input(key="profile_address").set_value("9 Example Street")
     click(page, "Create my account")
-    assert "7 to 15 digits" in text(page)
+    assert "Please enter the 10 digits after +91." in text(page)
     page.text_input(key="profile_mobile_number").set_value("+91 98765 00009")
     click(page, "Create my account")
     assert "Hello, New Person" in text(page)
@@ -161,8 +163,11 @@ def test_wrong_codes_and_addresses(page, client):
     assert "Welcome! Who are you?" in text(page)
 
 
-def test_names_cannot_inject_code(page, client, book):
-    book(name="<img src=x onerror=alert(1)>")
+def test_names_cannot_inject_code(page, client, db, book):
+    """The API refuses such a name today. One from before could still be in the database."""
+    book()
+    db.execute(update(Customer).values(name="<img src=x onerror=alert(1)>"))
+    db.commit()
     log_in(page, client)
     assert "<img" not in text(page)
     assert "Hello, &lt;img" in text(page)

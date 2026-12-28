@@ -94,12 +94,15 @@ class AccountService:
         email = self._require_login(token).email
         details = data.model_dump()
         if customer := self._customers.find_by_email(email):
-            self._customers.update_customer(customer.id, CustomerUpdate(**details))
+            saved = self._customers.update_customer(customer.id, CustomerUpdate(**details))
         else:
-            self._customers.create_customer(CustomerCreate(email=email, **details))
-        return Account(email=email, profile=Profile(**details))
+            saved = self._customers.create_customer(CustomerCreate(email=email, **details))
+        return Account(email=email, profile=Profile.model_validate(saved))
 
     # The customer's own bookings
+
+    def check_mobile_number(self, number: str) -> None:
+        self._business.read_mobile_number(number)
 
     def create_booking(self, token: str | None, data: CustomerBooking) -> BookingConfirmation:
         """Only with a login, so every booking belongs to an email address that was checked.

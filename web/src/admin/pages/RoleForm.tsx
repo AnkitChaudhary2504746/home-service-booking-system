@@ -3,9 +3,11 @@ import { api } from "../../api/client";
 import { useSave } from "../../api/hooks";
 import type { Access, Area, Role } from "../../api/types";
 import { Dialog } from "../../ui/Dialog";
-import { Field, fieldError, Form } from "../../ui/Form";
+import { text } from "../../lib/checks";
+import { Field, Form } from "../../ui/Form";
 import { Button, Choices, type Option } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
+import { useChecks } from "../../ui/useChecks";
 
 /** TypeScript refuses this list if an area of the API is missing. */
 const AREAS: Record<Area, { label: string; manage: string }> = {
@@ -55,6 +57,7 @@ export function RoleForm({ role, onClose }: { role?: Role; onClose: () => void }
       onClose();
     },
   );
+  const checks = useChecks({ name: text(2, 50)(name) }, save.error);
 
   return (
     <Dialog
@@ -69,8 +72,12 @@ export function RoleForm({ role, onClose }: { role?: Role; onClose: () => void }
         </>
       }
     >
-      <Form id="role" onSubmit={() => save.mutate(undefined)} error={save.error}>
-        <Field label="Name" hint="Such as Reception or HR." error={fieldError(save.error, "name")}>
+      <Form
+        id="role"
+        onSubmit={() => checks.pass() && save.mutate(undefined)}
+        error={save.error}
+      >
+        <Field label="Name" hint="Such as Reception or HR." {...checks.at("name")}>
           {(props) => (
             <input
               {...props}

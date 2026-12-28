@@ -1650,6 +1650,10 @@ export interface components {
             customer_change_notice_minutes: number;
             /** Booking Days Ahead */
             booking_days_ahead: number;
+            /** Country Code */
+            country_code: string;
+            /** Mobile Digits */
+            mobile_digits: number;
             /** Booking Headline */
             booking_headline: string;
             /** Booking Intro */
@@ -1671,6 +1675,10 @@ export interface components {
             customer_change_notice_minutes: number;
             /** Booking Days Ahead */
             booking_days_ahead: number;
+            /** Country Code */
+            country_code: string;
+            /** Mobile Digits */
+            mobile_digits: number;
             /** Booking Headline */
             booking_headline: string;
             /** Booking Intro */
@@ -1706,6 +1714,10 @@ export interface components {
             customer_change_notice_minutes?: number | null;
             /** Booking Days Ahead */
             booking_days_ahead?: number | null;
+            /** Country Code */
+            country_code?: string | null;
+            /** Mobile Digits */
+            mobile_digits?: number | null;
             /** Booking Headline */
             booking_headline?: string | null;
             /** Booking Intro */

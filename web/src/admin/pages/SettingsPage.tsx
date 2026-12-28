@@ -4,11 +4,25 @@ import { api } from "../../api/client";
 import { useSave, useSettings } from "../../api/hooks";
 import { session } from "../../api/session";
 import type { AdminToken, BusinessSettings } from "../../api/types";
+import {
+  countryCode,
+  email,
+  onlyCountryCode,
+  onlyDigits,
+  onlyEmail,
+  onlyPhone,
+  optional,
+  password,
+  phone,
+  text,
+  whole,
+} from "../../lib/checks";
 import { addDays, dayOf, durationLabel, fullDay, nowIn } from "../../lib/time";
 import { UnsavedGuard } from "../../ui/Confirm";
-import { Field, fieldError, Form } from "../../ui/Form";
+import { Field, Form } from "../../ui/Form";
 import { Button, PageHeader } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
+import { useChecks } from "../../ui/useChecks";
 
 export function SettingsPage() {
   const can = useCan();
@@ -47,6 +61,8 @@ function Business({ readOnly }: { readOnly: boolean }) {
     slot_interval_minutes: String(settings.slot_interval_minutes),
     customer_change_notice_minutes: String(settings.customer_change_notice_minutes),
     booking_days_ahead: String(settings.booking_days_ahead),
+    country_code: settings.country_code,
+    mobile_digits: String(settings.mobile_digits),
     booking_headline: settings.booking_headline,
     booking_intro: settings.booking_intro,
     contact_phone: settings.contact_phone,
@@ -65,18 +81,36 @@ function Business({ readOnly }: { readOnly: boolean }) {
       toast("Settings saved.");
     },
   );
-  const error = (name: string) => fieldError(save.error, name);
-  const set = (name: keyof typeof saved) => (event: { target: { value: string } }) =>
-    setEdited({ ...edited, [name]: event.target.value });
+  const { at, pass } = useChecks(
+    {
+      company_name: text(1, 100)(form.company_name),
+      timezone: undefined,
+      currency: undefined,
+      slot_interval_minutes: whole(5, 1440)(form.slot_interval_minutes),
+      customer_change_notice_minutes: whole(0, 43_200)(form.customer_change_notice_minutes),
+      booking_days_ahead: whole(1, 730)(form.booking_days_ahead),
+      country_code: countryCode(form.country_code),
+      mobile_digits: whole(4, 12)(form.mobile_digits),
+      booking_headline: text(1, 100)(form.booking_headline),
+      booking_intro: undefined,
+      contact_phone: optional(phone)(form.contact_phone),
+      contact_email: optional(email)(form.contact_email),
+    },
+    save.error,
+  );
+  const set =
+    (name: keyof typeof saved, allowed = (typed: string) => typed) =>
+    (event: { target: { value: string } }) =>
+      setEdited({ ...edited, [name]: allowed(event.target.value) });
 
   return (
     <section className="card">
       <h2>Business</h2>
-      <Form onSubmit={() => save.mutate(undefined)} error={save.error}>
+      <Form onSubmit={() => pass() && save.mutate(undefined)} error={save.error}>
         <fieldset className="form-grid" disabled={readOnly}>
           <Field
             label="Company name"
-            error={error("company_name")}
+            {...at("company_name")}
             hint="Shown to customers on the booking page and in every email."
             wide
           >
@@ -89,7 +123,7 @@ function Business({ readOnly }: { readOnly: boolean }) {
               />
             )}
           </Field>
-          <Field label="Time zone" error={error("timezone")}>
+          <Field label="Time zone" {...at("timezone")}>
             {(props) => (
               <select {...props} value={form.timezone} onChange={set("timezone")}>
                 {withCurrent(ZONES, saved.timezone).map((zone) => (
@@ -100,7 +134,7 @@ function Business({ readOnly }: { readOnly: boolean }) {
               </select>
             )}
           </Field>
-          <Field label="Currency" error={error("currency")}>
+          <Field label="Currency" {...at("currency")}>
             {(props) => (
               <select {...props} value={form.currency} onChange={set("currency")}>
                 {withCurrent(CURRENCIES, saved.currency).map((code) => (
@@ -113,7 +147,7 @@ function Business({ readOnly }: { readOnly: boolean }) {
           </Field>
           <Field
             label="A start time every (minutes)"
-            error={error("slot_interval_minutes")}
+            {...at("slot_interval_minutes")}
             hint="With 30, customers can choose 9:00, 9:30, 10:00 and so on."
           >
             {(props) => (
@@ -122,13 +156,13 @@ function Business({ readOnly }: { readOnly: boolean }) {
                 type="text"
                 inputMode="numeric"
                 value={form.slot_interval_minutes}
-                onChange={set("slot_interval_minutes")}
+                onChange={set("slot_interval_minutes", onlyDigits)}
               />
             )}
           </Field>
           <Field
             label="Customers can change until (minutes)"
-            error={error("customer_change_notice_minutes")}
+            {...at("customer_change_notice_minutes")}
             hint={noticeHint(form.customer_change_notice_minutes)}
           >
             {(props) => (
@@ -137,13 +171,13 @@ function Business({ readOnly }: { readOnly: boolean }) {
                 type="text"
                 inputMode="numeric"
                 value={form.customer_change_notice_minutes}
-                onChange={set("customer_change_notice_minutes")}
+                onChange={set("customer_change_notice_minutes", onlyDigits)}
               />
             )}
           </Field>
           <Field
             label="Visits can be booked ahead (days)"
-            error={error("booking_days_ahead")}
+            {...at("booking_days_ahead")}
             hint={aheadHint(form.booking_days_ahead, dayOf(nowIn(settings.timezone)))}
           >
             {(props) => (
@@ -152,11 +186,40 @@ function Business({ readOnly }: { readOnly: boolean }) {
                 type="text"
                 inputMode="numeric"
                 value={form.booking_days_ahead}
-                onChange={set("booking_days_ahead")}
+                onChange={set("booking_days_ahead", onlyDigits)}
               />
             )}
           </Field>
-          <Field label="Headline of the booking page" error={error("booking_headline")} wide>
+          <Field
+            label="Country code"
+            {...at("country_code")}
+            hint="In front of every mobile number."
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="tel"
+                value={form.country_code}
+                onChange={set("country_code", onlyCountryCode)}
+              />
+            )}
+          </Field>
+          <Field
+            label="Digits of a mobile number"
+            {...at("mobile_digits")}
+            hint={`After the code, such as ${form.country_code} ${"98765432101234".slice(0, Number(form.mobile_digits))}.`}
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="text"
+                inputMode="numeric"
+                value={form.mobile_digits}
+                onChange={set("mobile_digits", onlyDigits)}
+              />
+            )}
+          </Field>
+          <Field label="Headline of the booking page" {...at("booking_headline")} wide>
             {(props) => (
               <input
                 {...props}
@@ -167,7 +230,7 @@ function Business({ readOnly }: { readOnly: boolean }) {
               />
             )}
           </Field>
-          <Field label="Text below the headline" error={error("booking_intro")} optional wide>
+          <Field label="Text below the headline" {...at("booking_intro")} optional wide>
             {(props) => (
               <textarea
                 {...props}
@@ -180,7 +243,7 @@ function Business({ readOnly }: { readOnly: boolean }) {
           </Field>
           <Field
             label="Phone for customers"
-            error={error("contact_phone")}
+            {...at("contact_phone")}
             hint="Shown at the end of the booking page."
             optional
           >
@@ -189,13 +252,13 @@ function Business({ readOnly }: { readOnly: boolean }) {
                 {...props}
                 type="tel"
                 value={form.contact_phone}
-                onChange={set("contact_phone")}
+                onChange={set("contact_phone", onlyPhone)}
               />
             )}
           </Field>
           <Field
             label="Email for customers"
-            error={error("contact_email")}
+            {...at("contact_email")}
             hint="Shown at the end of the booking page."
             optional
           >
@@ -204,7 +267,7 @@ function Business({ readOnly }: { readOnly: boolean }) {
                 {...props}
                 type="email"
                 value={form.contact_email}
-                onChange={set("contact_email")}
+                onChange={set("contact_email", onlyEmail)}
               />
             )}
           </Field>
@@ -261,8 +324,12 @@ function MyPassword() {
       toast("Password changed. You are logged out everywhere else.");
     },
   );
+  const { at, pass } = useChecks(
+    { current_password: undefined, new_password: password(form.new_password) },
+    save.error,
+  );
   const input = (name: keyof typeof form, label: string, complete: string, hint?: string) => (
-    <Field label={label} hint={hint} error={fieldError(save.error, name)}>
+    <Field label={label} hint={hint} {...at(name)}>
       {(props) => (
         <input
           {...props}
@@ -279,7 +346,7 @@ function MyPassword() {
       <h2>Your password</h2>
       <Form
         className="form form-grid"
-        onSubmit={() => save.mutate(undefined)}
+        onSubmit={() => pass() && save.mutate(undefined)}
         error={save.error}
       >
         {input("current_password", "Current password", "current-password")}

@@ -2,21 +2,25 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { useCan } from "../../api/access";
 import { api } from "../../api/client";
-import { useGet, useSave } from "../../api/hooks";
+import { useGet, useSave, useSettings } from "../../api/hooks";
 import type { JobHandover, Page, Provider, Service } from "../../api/types";
+import { email, fullMobile, mobile, onlyEmail, onlyName, personName } from "../../lib/checks";
 import { count } from "../../lib/format";
 import { Dialog } from "../../ui/Dialog";
 import { Field, fieldError, Form } from "../../ui/Form";
+import { MobileInput } from "../../ui/MobileInput";
 import { Button, Loaded } from "../../ui/parts";
 import { toast } from "../../ui/Toasts";
+import { useChecks } from "../../ui/useChecks";
 import { HandoverDialog, resultOf, useHandover } from "../booking/handover";
 
 type Props = { provider?: Provider; onClose: () => void; onSaved: (provider: Provider) => void };
 
 export function ProviderForm({ provider, onClose, onSaved }: Props) {
+  const settings = useSettings();
   const [form, setForm] = useState({
     name: provider?.name ?? "",
-    mobile_number: provider?.mobile_number ?? "",
+    mobile_number: fullMobile(provider?.mobile_number ?? "", settings),
     email: provider?.email ?? "",
     skills: provider?.skills ?? [],
     service_ids: provider?.services.map((service) => service.id) ?? [],
@@ -53,17 +57,13 @@ export function ProviderForm({ provider, onClose, onSaved }: Props) {
         : Promise.resolve([]),
     save,
   );
-  const input = (name: "name" | "mobile_number" | "email", label: string, type: string) => (
-    <Field label={label} error={fieldError(save.error, name)} wide={name === "email"}>
-      {(props) => (
-        <input
-          {...props}
-          type={type}
-          value={form[name]}
-          onChange={(event) => setForm({ ...form, [name]: event.target.value })}
-        />
-      )}
-    </Field>
+  const checks = useChecks(
+    {
+      name: personName(form.name),
+      mobile_number: mobile(settings)(form.mobile_number),
+      email: email(form.email),
+    },
+    save.error,
   );
 
   if (jobs.length > 0) {
@@ -96,12 +96,39 @@ export function ProviderForm({ provider, onClose, onSaved }: Props) {
       <Form
         id="provider"
         className="form form-grid"
-        onSubmit={() => check.mutate()}
+        onSubmit={() => checks.pass() && check.mutate()}
         error={check.error ?? save.error}
       >
-        {input("name", "Full name", "text")}
-        {input("mobile_number", "Mobile number", "tel")}
-        {input("email", "Email", "email")}
+        <Field label="Full name" {...checks.at("name")}>
+          {(props) => (
+            <input
+              {...props}
+              type="text"
+              maxLength={100}
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: onlyName(event.target.value) })}
+            />
+          )}
+        </Field>
+        <Field label="Mobile number" {...checks.at("mobile_number")}>
+          {(props) => (
+            <MobileInput
+              {...props}
+              value={form.mobile_number}
+              onChange={(mobile_number) => setForm({ ...form, mobile_number })}
+            />
+          )}
+        </Field>
+        <Field label="Email" {...checks.at("email")} wide>
+          {(props) => (
+            <input
+              {...props}
+              type="email"
+              value={form.email}
+              onChange={(event) => setForm({ ...form, email: onlyEmail(event.target.value) })}
+            />
+          )}
+        </Field>
         {canSeeServices && (
           <fieldset className="field field-wide">
             <legend>Services they do</legend>

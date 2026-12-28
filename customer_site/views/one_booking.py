@@ -4,8 +4,8 @@ import re
 
 import streamlit as st
 
-from customer_site import api, booking_details, code_form, theme
-from customer_site.form_fields import HINTS, forget, read, text_field
+from customer_site import api, booking_details, checks, code_form, theme
+from customer_site.form_fields import email_field, forget, read
 
 REFERENCE = re.compile(r"BK-\d{4}-\d{5,10}")
 
@@ -27,7 +27,7 @@ def _ask_booking() -> None:
     with st.container(width=480):
         with st.form("one_find"):
             st.text_input("Booking ID", key="one_reference", placeholder="BK-2026-00125")
-            text_field("one", "email")
+            email_field("one")
             st.form_submit_button(
                 "Email me a code", type="primary", on_click=_send_code, width="stretch"
             )
@@ -45,10 +45,13 @@ def _send_code() -> None:
                 "A Booking ID looks like BK-2026-00125. You find it in your confirmation email."
             )
             return
+        if not checks.is_email(details[1]):
+            st.session_state["one_problem"] = checks.WRONG_EMAIL
+            return
     try:
         api.request_booking_code(*details)
     except api.ApiError as exc:
-        st.session_state["one_problem"] = HINTS["email"] if exc.fields else exc.message
+        st.session_state["one_problem"] = checks.WRONG_EMAIL if exc.fields else exc.message
     except api.Unavailable:
         st.session_state["one_problem"] = "We could not send a code. Please try again soon."
     else:
@@ -72,9 +75,11 @@ def _ask_code(reference: str, email: str) -> None:
 
 def _open_booking() -> None:
     forget("one_problem")
+    if not (code := code_form.read("one")):
+        return
     reference, email = st.session_state["one_code_sent"]
     try:
-        access = api.open_booking(reference, email, code_form.read("one"))
+        access = api.open_booking(reference, email, code)
     except api.ApiError as exc:
         st.session_state["one_problem"] = code_form.explain(exc)
     except api.Unavailable:

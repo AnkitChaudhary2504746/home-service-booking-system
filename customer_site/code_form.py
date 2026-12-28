@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 import streamlit as st
 
-from customer_site import api
+from customer_site import api, checks
 
 
 def show(
@@ -29,8 +29,13 @@ def show(
             st.button("Use another email", key=f"{name}_restart", on_click=on_restart)
 
 
-def read(name: str) -> str:
-    return re.sub(r"\s", "", st.session_state.get(f"{name}_code") or "")
+def read(name: str) -> str | None:
+    """The code, or None after saying what is wrong with it. That costs none of the attempts."""
+    code = re.sub(r"\s", "", st.session_state.get(f"{name}_code") or "")
+    if re.fullmatch(rf"[0-9]{{{checks.CODE_DIGITS}}}", code):
+        return code
+    st.session_state[f"{name}_problem"] = checks.WRONG_CODE
+    return None
 
 
 def explain(refusal: api.ApiError) -> str:

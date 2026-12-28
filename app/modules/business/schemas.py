@@ -13,7 +13,7 @@ from pydantic import (
     validate_email,
 )
 
-from app.core.schemas import PartialUpdate, normalize_mobile_number
+from app.core.schemas import PartialUpdate, normalize_phone_number
 
 
 def _check_timezone(value: str) -> str:
@@ -23,9 +23,9 @@ def _check_timezone(value: str) -> str:
 
 
 def _check_phone(value: str) -> str:
-    """Kept as typed, because spaces make it easier to read."""
-    if value:
-        normalize_mobile_number(value)
+    """Kept as typed, because spaces make it easier to read. Can also be a landline."""
+    if value and not 7 <= len(normalize_phone_number(value).lstrip("+")) <= 15:
+        raise ValueError("must contain 7 to 15 digits")
     return value
 
 
@@ -63,6 +63,14 @@ ChangeNotice = Annotated[
         description="How many minutes before the start customers can still move or cancel",
     ),
 ]
+CountryCode = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, pattern=r"^\+[1-9][0-9]{0,3}$"),
+    Field(description="In front of every mobile number, such as +91"),
+]
+MobileDigits = Annotated[
+    int, Field(ge=4, le=12, description="Digits of a mobile number after the country code")
+]
 DaysAhead = Annotated[
     int,
     Field(ge=1, le=730, description="The last day that can be booked, counted in days from today"),
@@ -78,6 +86,8 @@ class BusinessSettingsUpdate(PartialUpdate):
     slot_interval_minutes: SlotInterval | None = None
     customer_change_notice_minutes: ChangeNotice | None = None
     booking_days_ahead: DaysAhead | None = None
+    country_code: CountryCode | None = None
+    mobile_digits: MobileDigits | None = None
     booking_headline: Headline | None = None
     booking_intro: Intro | None = None
     contact_phone: ContactPhone | None = None
@@ -94,6 +104,8 @@ class BusinessPublic(BaseModel):
     currency: str
     customer_change_notice_minutes: int
     booking_days_ahead: int
+    country_code: str
+    mobile_digits: int
     booking_headline: str
     booking_intro: str
     contact_phone: str

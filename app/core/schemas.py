@@ -1,6 +1,7 @@
 """API schemas shared by every module."""
 
 import re
+import unicodedata
 from datetime import datetime
 from typing import Annotated
 from zoneinfo import ZoneInfo
@@ -23,18 +24,32 @@ QueryId = Annotated[int, Query(ge=1, le=MAX_ID)]
 BodyId = Annotated[int, Field(ge=1, le=MAX_ID)]
 
 
-def normalize_mobile_number(value: str) -> str:
+def normalize_phone_number(value: str) -> str:
     """Accept "+91 98765-43210" and keep "+919876543210"."""
     number = re.sub(r"[\s().-]", "", value)
-    if not re.fullmatch(r"\+?[0-9]{7,15}", number):
-        raise ValueError("must contain 7 to 15 digits, optionally starting with +")
+    if not re.fullmatch(r"\+?[0-9]{1,15}", number):
+        raise ValueError("must contain only digits, optionally starting with +")
     return number
 
 
-PersonName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+def _check_person_name(value: str) -> str:
+    """Letters of every language. Many of them, as in Hindi, are written with extra marks."""
+    if not all(unicodedata.category(c)[0] in "LM" or c in " .'’-" for c in value):
+        raise ValueError("must contain only letters, spaces, dots, hyphens and apostrophes")
+    if sum(unicodedata.category(c)[0] == "L" for c in value) < 2:
+        raise ValueError("must contain at least 2 letters")
+    return value
+
+
+PersonName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=2, max_length=100),
+    AfterValidator(_check_person_name),
+]
 # Saved in lower case, because people type the same address in different ways.
 EmailAddress = Annotated[EmailStr, Field(max_length=254), AfterValidator(str.lower)]
-MobileNumber = Annotated[str, Field(max_length=30), AfterValidator(normalize_mobile_number)]
+# How long it has to be is a business setting: see BusinessSettingsService.read_mobile_number.
+MobileNumber = Annotated[str, Field(max_length=30), AfterValidator(normalize_phone_number)]
 
 
 class PartialUpdate(BaseModel):

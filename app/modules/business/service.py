@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import InvalidFieldError
 from app.modules.business.models import BusinessSettings
 from app.modules.business.repository import BusinessSettingsRepository
 from app.modules.business.schemas import BusinessSettingsUpdate
@@ -26,6 +27,23 @@ class BusinessSettingsService:
 
     def get_last_bookable_day(self) -> date:
         return self.get_today() + timedelta(days=self.get_settings().booking_days_ahead)
+
+    def read_mobile_number(self, number: str) -> str:
+        """ "9876543210", "09876543210" and "919876543210" all become "+919876543210".
+
+        `number` consists of digits, with or without a "+": the schema has checked that.
+        """
+        settings = self.get_settings()
+        code, length = settings.country_code, settings.mobile_digits
+        digits = number.removeprefix(code)
+        if digits == number:  # The code is missing, or written without its "+".
+            for prefix in (code.removeprefix("+"), "0"):
+                if number.startswith(prefix) and len(number) == len(prefix) + length:
+                    digits = number.removeprefix(prefix)
+                    break
+        if len(digits) != length or not digits.isdigit():
+            raise InvalidFieldError("mobile_number", f"must be {code} and {length} digits")
+        return code + digits
 
     def update_settings(self, data: BusinessSettingsUpdate) -> BusinessSettings:
         settings = self._settings.get()

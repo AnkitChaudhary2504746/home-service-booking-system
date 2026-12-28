@@ -10,17 +10,27 @@ import streamlit as st
 
 from customer_site import api, calendar_file, login_form, session, steps, theme
 from customer_site.booking_details import status_label, who_comes
-from customer_site.form_fields import forget, read, sentence, show_field_error, text_field
+from customer_site.form_fields import (
+    PERSON,
+    all_right,
+    fill_in,
+    forget,
+    read,
+    read_person,
+    sentence,
+    text_box,
+    text_field,
+)
 from customer_site.formatting import clock, day_and_time, duration, long_day, money, plain
 from customer_site.live import refresh_when_changed
 from customer_site.pages import Pages
 from customer_site.time_picker import choose_time, chosen_time, suggest
 
 ALL = 0  # the category filter that shows everything
-PERSON = ("name", "mobile_number", "address")
 # The service and the time. They say nothing about the person who chose them.
 CHOICE = ("book_category", "book_service", "book_week", "book_day", "book_starts_at")
 NOT_OFFERED = "The service you chose is no longer offered. Please choose another one."
+INCOMPLETE = "Almost there. Please correct the fields marked in the form."
 CHANGED = "This service was just changed. Nothing was booked. Please check your ticket."
 
 
@@ -67,7 +77,7 @@ def show(business: api.Business, pages: Pages) -> None:
             else:
                 with steps.opened("details", 3, title):
                     if login:
-                        _ask_details(login)
+                        _ask_details(login, business)
                     else:
                         _ask_login()
     with summary, st.container(key="summary"):
@@ -88,7 +98,7 @@ def show(business: api.Business, pages: Pages) -> None:
                     key="book_submit",
                     width="stretch",
                     on_click=_submit,
-                    args=(service, starts_at, login),
+                    args=(service, starts_at, login, business),
                 )
                 note = "You can move or cancel it later in My bookings."
             else:
@@ -220,32 +230,36 @@ def _ask_login() -> None:
     login_form.steps()
 
 
-def _ask_details(login: session.Login) -> None:
-    _fill_in(login)
-    problem = st.session_state.get("book_problem")
+def _ask_details(login: session.Login, business: api.Business) -> None:
+    if login.profile and not st.session_state.get("book_filled_in"):
+        # Once: after that, what they type counts.
+        fill_in("book", login.profile, business)
+        st.session_state["book_filled_in"] = True
+        if not all_right("book", *PERSON, business=business):
+            _edit_person()  # Such as a mobile number from before it needed its exact length.
     with st.container(key="details"):
         if login.profile and not st.session_state.get("book_edit_person"):
-            _show_person()
+            _show_person(business)
         else:
             left, right = st.columns(2)
             with left:
-                text_field("book", "name", problem)
+                text_field("book", "name", business)
             with right:
-                text_field("book", "mobile_number", problem)
-            text_field("book", "address", problem)
+                text_field("book", "mobile_number", business)
+            text_field("book", "address", business)
         st.html(f'<p class="hint">We send your Booking ID to {escape(login.email)}.</p>')
-        st.text_area(
-            "What is the problem?",
-            key="book_issue_description",
+        text_box(
+            "book",
+            "issue_description",
+            business,
+            label="What is the problem?",
             placeholder="Tell us what is wrong, and where.",
-            persist_state="session",
         )
-        show_field_error("issue_description", problem)
 
 
-def _show_person() -> None:
+def _show_person(business: api.Business) -> None:
     """Customers who were here before only check their details, instead of reading a form."""
-    details = {name: escape(st.session_state.get(f"book_{name}") or "") for name in PERSON}
+    details = {name: escape(text) for name, text in read_person("book", business).items()}
     with st.container(
         key="person",
         horizontal=True,
@@ -266,22 +280,17 @@ def _edit_person() -> None:
     st.session_state["book_edit_person"] = True
 
 
-def _fill_in(login: session.Login) -> None:
-    """Start with the customer's own details, once: after that, what they type counts."""
-    if login.profile is None or st.session_state.get("book_filled_in"):
-        return
-    for name, value in login.profile:
-        if not st.session_state.get(f"book_{name}"):
-            st.session_state[f"book_{name}"] = value
-    st.session_state["book_filled_in"] = True
-
-
-def _submit(service: api.Service, starts_at: datetime, login: session.Login) -> None:
+def _submit(
+    service: api.Service, starts_at: datetime, login: session.Login, business: api.Business
+) -> None:
     """Runs before the page is drawn again, so a second click finds the booking already made."""
     if st.session_state.get("booked"):
         return
     st.session_state.pop("book_problem", None)
-    details = read("book", *PERSON, "issue_description")
+    if not all_right("book", *PERSON, "issue_description", business=business):
+        st.session_state["book_problem"] = INCOMPLETE
+        return
+    details = {**read_person("book", business), **read("book", "issue_description")}
     try:
         # The customer agrees to the price on the ticket, so it must still be the right one.
         if service not in api.list_services():
@@ -324,7 +333,7 @@ def _show_problem(timezone: str) -> None:
     elif isinstance(problem, api.Unavailable):
         st.error("We can't reach our booking system. Nothing was booked. Please try again soon.")
     elif problem.fields:
-        st.error("Almost there. Please correct the fields marked in the form.")
+        st.error(INCOMPLETE)
     elif problem.status == 404:
         st.error(NOT_OFFERED)
     elif problem.suggested_times:

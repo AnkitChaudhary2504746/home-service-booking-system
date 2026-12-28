@@ -104,6 +104,7 @@ def create_my_booking(
     data: CustomerBooking, accounts: Accounts, token: Token, limits: Limits
 ) -> BookingConfirmation:
     """The booking form. If the time is taken, the answer suggests other times."""
+    accounts.check_mobile_number(data.mobile_number)  # A typing mistake does not count.
     limits.count(BOOK)
     return accounts.create_booking(token, data)
 

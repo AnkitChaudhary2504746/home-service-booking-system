@@ -3,7 +3,9 @@ import { useState } from "react";
 import { api } from "../api/client";
 import { session } from "../api/session";
 import type { AdminToken } from "../api/types";
+import { email as emailCheck, onlyEmail } from "../lib/checks";
 import { Field, Form } from "../ui/Form";
+import { useChecks } from "../ui/useChecks";
 import { Button } from "../ui/parts";
 import { Logo } from "./Logo";
 
@@ -17,6 +19,7 @@ export function Login() {
       }),
     onSuccess: session.start,
   });
+  const checks = useChecks({ email: emailCheck(email) });
 
   return (
     <main className="login">
@@ -28,13 +31,13 @@ export function Login() {
           <p>Bookings, providers and customers in one place.</p>
         </div>
         <div className="ticket-tear" aria-hidden />
-        <Form onSubmit={() => logIn.mutate()} error={logIn.error}>
+        <Form onSubmit={() => checks.pass() && logIn.mutate()} error={logIn.error}>
           {session.hasEnded() && !logIn.error && (
             <p className="note" role="status">
               Your login has ended. Log in again to go on where you were.
             </p>
           )}
-          <Field label="Email">
+          <Field label="Email" {...checks.at("email")}>
             {(props) => (
               <input
                 {...props}
@@ -44,7 +47,7 @@ export function Login() {
                 autoFocus
                 required
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => setEmail(onlyEmail(event.target.value))}
               />
             )}
           </Field>

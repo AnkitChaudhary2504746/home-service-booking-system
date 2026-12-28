@@ -2,8 +2,8 @@
 
 import streamlit as st
 
-from customer_site import api, code_form, session, theme
-from customer_site.form_fields import HINTS, forget, read, text_field
+from customer_site import api, checks, code_form, session, theme
+from customer_site.form_fields import email_field, forget, read
 from customer_site.pages import Pages
 
 
@@ -43,7 +43,7 @@ def steps() -> None:
         st.info("Your login has ended. Please log in again.")
     with st.container(width=480):
         with st.form("login_email_form"):
-            text_field("login", "email")
+            email_field("login")
             st.form_submit_button(
                 "Email me a code", type="primary", on_click=_send_code, width="stretch"
             )
@@ -55,10 +55,13 @@ def steps() -> None:
 def _send_code() -> None:
     forget("login_problem")
     email = st.session_state.get("login_code_sent") or read("login", "email")["email"].lower()
+    if not checks.is_email(email):
+        st.session_state["login_problem"] = checks.WRONG_EMAIL
+        return
     try:
         api.request_login_code(email)
     except api.ApiError as exc:
-        st.session_state["login_problem"] = HINTS["email"] if exc.fields else exc.message
+        st.session_state["login_problem"] = checks.WRONG_EMAIL if exc.fields else exc.message
     except api.Unavailable:
         st.session_state["login_problem"] = "We could not send a code. Please try again soon."
     else:
@@ -67,8 +70,10 @@ def _send_code() -> None:
 
 def _log_in() -> None:
     forget("login_problem")
+    if not (code := code_form.read("login")):
+        return
     try:
-        session.start(api.log_in(st.session_state["login_code_sent"], code_form.read("login")))
+        session.start(api.log_in(st.session_state["login_code_sent"], code))
     except api.ApiError as exc:
         st.session_state["login_problem"] = code_form.explain(exc)
     except api.Unavailable:

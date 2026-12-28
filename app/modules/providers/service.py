@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import commit_or_conflict
 from app.core.exceptions import NotFoundError
+from app.modules.business.service import BusinessSettingsService
 from app.modules.catalog.service import CatalogService
 from app.modules.providers.models import UNIQUE_PROVIDER_EMAIL_INDEX, Provider
 from app.modules.providers.repository import ProviderRepository
@@ -20,17 +21,23 @@ class ProviderService:
         self._db = db
         self._providers = ProviderRepository(db)
         self._catalog = CatalogService(db)
+        self._business = BusinessSettingsService(db)
 
     def create_provider(self, data: ProviderCreate) -> Provider:
+        details = data.model_dump(exclude={"service_ids"})
+        details["mobile_number"] = self._business.read_mobile_number(data.mobile_number)
         services = self._catalog.get_services(data.service_ids)
-        provider = Provider(**data.model_dump(exclude={"service_ids"}), services=services)
+        provider = Provider(**details, services=services)
         self._providers.add(provider)
         self._commit()
         return provider
 
     def update_provider(self, provider_id: int, data: ProviderUpdate) -> Provider:
         provider = self.lock_provider(provider_id)
-        for field, value in data.model_dump(exclude_unset=True, exclude={"service_ids"}).items():
+        details = data.model_dump(exclude_unset=True, exclude={"service_ids"})
+        if data.mobile_number is not None:
+            details["mobile_number"] = self._business.read_mobile_number(data.mobile_number)
+        for field, value in details.items():
             setattr(provider, field, value)
         if data.service_ids is not None:
             provider.services = self._catalog.get_services(data.service_ids)

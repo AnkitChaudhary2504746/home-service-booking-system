@@ -17,6 +17,7 @@ class BusinessSettings(TimestampMixin, Base):
         CheckConstraint("slot_interval_minutes > 0", name="slot_interval_positive"),
         CheckConstraint("customer_change_notice_minutes >= 0", name="change_notice_not_negative"),
         CheckConstraint("booking_days_ahead > 0", name="booking_days_ahead_positive"),
+        CheckConstraint("mobile_digits BETWEEN 4 AND 12", name="mobile_digits_sensible"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
@@ -26,6 +27,9 @@ class BusinessSettings(TimestampMixin, Base):
     slot_interval_minutes: Mapped[int]
     customer_change_notice_minutes: Mapped[int]
     booking_days_ahead: Mapped[int]
+    # Every mobile number is the country code and this many digits, such as +91 and 10.
+    country_code: Mapped[str] = mapped_column(String(5))
+    mobile_digits: Mapped[int]
     # The first words on the booking page.
     booking_headline: Mapped[str] = mapped_column(String(100))
     booking_intro: Mapped[str] = mapped_column(String(300))

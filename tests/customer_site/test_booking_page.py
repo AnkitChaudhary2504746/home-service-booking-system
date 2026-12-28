@@ -276,7 +276,7 @@ def test_wrong_details_are_marked_and_the_rest_is_kept(page, client):
     click(page, "Book this visit")
 
     shown = text(page)
-    assert "7 to 15 digits" in shown
+    assert "Please enter the 10 digits after +91." in shown
     assert "This is too long" in shown
     assert "Please enter the full address" not in shown
     assert page.text_input(key="book_address").value == "12 Example Street, Ahmedabad"

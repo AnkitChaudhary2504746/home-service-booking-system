@@ -18,7 +18,7 @@ def customer(client):
 
 def test_customer_is_saved_and_can_be_updated(client, customer):
     assert customer["email"] == "customer@example.com"
-    assert customer["mobile_number"] == "9876500001"
+    assert customer["mobile_number"] == "+919876500001"
 
     updated = client.patch(f"{URL}/{customer['id']}", json={"address": "34 New Road"}).json()
 
