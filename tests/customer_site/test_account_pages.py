@@ -74,10 +74,12 @@ def test_a_new_customer_registers_and_books(page, client):
     assert "You have no visits planned." in text(page)
 
     go_to(page, "Book a visit")
-    assert page.text_input(key="book_name").value == "New Person"
-    assert page.text_input(key="book_address").value == "9 Example Street"
     click(page, "Choose Tap repair")
     choose_monday(page, "09:30")
+    # Their details are known, so they only check them.
+    assert "New Person" in text(page)
+    assert "9 Example Street" in text(page)
+    assert "book_name" not in [field.key for field in page.text_input]
     page.text_area(key="book_issue_description").set_value("The tap is leaking.")
     click(page, "Book this visit")
     click(page, "See my bookings")
@@ -103,6 +105,8 @@ def test_changed_details_are_used_for_the_next_booking(page, client, book):
     book()
     log_in(page, client)
     go_to(page, "Book a visit")
+    click(page, "Choose Tap repair")
+    choose_monday(page, "11:00")
     go_to(page, "My details")
     page.text_input(key="profile_address").set_value("77 Moved Street")
     click(page, "Save")
@@ -110,7 +114,8 @@ def test_changed_details_are_used_for_the_next_booking(page, client, book):
     assert page.text_input(key="profile_address").value == "77 Moved Street"
 
     go_to(page, "Book a visit")
-    assert page.text_input(key="book_address").value == "77 Moved Street"
+    assert "77 Moved Street" in text(page)
+    assert "11:00 AM" in text(page)  # what they chose before is still there
 
 
 def test_login_survives_a_reload_and_ends_everywhere(open_tab, client, cookies, book):

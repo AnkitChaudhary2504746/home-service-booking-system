@@ -22,7 +22,9 @@ def main() -> None:
         st.button("Try again")
         return
 
-    st.set_page_config(page_title=business.company_name, layout="wide")
+    st.set_page_config(
+        page_title=business.company_name, page_icon=":material/home_repair_service:", layout="wide"
+    )
     theme.apply()
 
     # The views get all pages, so that each can send the customer to another one.
@@ -41,7 +43,11 @@ def main() -> None:
     page = st.navigation(
         [pages.book, pages.bookings, pages.profile, pages.one_booking], position="hidden"
     )
-    links = [pages.book, pages.bookings, *([pages.profile] if login else [])]
+    links = {
+        pages.book: ":material/calendar_add_on:",
+        pages.bookings: ":material/event_note:" if login else ":material/login:",
+        **({pages.profile: ":material/person:"} if login else {}),
+    }
     theme.header(business.company_name, links, current=page)
     # In a place of its own that is always there. Otherwise everything below would move up on the
     # next click, and the browser would lose what the customer is typing.

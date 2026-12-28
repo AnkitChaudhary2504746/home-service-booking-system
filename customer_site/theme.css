@@ -16,8 +16,10 @@
 .st-key-header a { min-height: 44px; padding: 0 16px; border-radius: 8px; }
 .st-key-header a:hover { background: #1c5f54; }
 .st-key-header a p { color: #fff; font-weight: 500; }
+.st-key-header a [data-testid="stIconMaterial"] { color: #ffc933; }
 .st-key-header .st-key-current a { background: #ffc933; }
 .st-key-header .st-key-current a p { color: #10201d; font-weight: 600; }
+.st-key-header .st-key-current a [data-testid="stIconMaterial"] { color: #10201d; }
 
 .hero h1 {
   margin: 0; padding: 0; max-width: 18ch;
@@ -38,15 +40,114 @@
 [data-testid="stButton"] button, [data-testid="stFormSubmitButton"] button { min-height: 44px; }
 :is(button, a, input, textarea):focus-visible { outline: 3px solid #ffc933; outline-offset: 2px; }
 
-/* Service cards: the button covers its whole card */
-[class*="st-key-card-"] {
-  position: relative; padding: 20px; border-radius: 12px;
-  background: #fff; border: 2px solid #d3ddda;
+/* The steps of the booking form. A finished one is a single line, like a stub of the ticket. */
+.st-key-steps { gap: 12px; }
+.step { display: flex; gap: 14px; align-items: flex-start; }
+.step .sign {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: #0f4c42; color: #fff; font: 700 16px/1 "Space Grotesk", system-ui, sans-serif;
 }
-[class*="st-key-card-"]:hover { border-color: #7f918b; }
-[class*="st-key-card-chosen"] { border-color: #0f4c42 !important; }
-[class*="st-key-card-"] button::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
-[class*="st-key-card-"] :is(.stElementContainer, .stButton, button, .stTooltipIcon) { position: static; }
+.step h2 { margin: 0; padding: 1px 0 0; font: 700 26px/1.2 "Space Grotesk", system-ui, sans-serif; }
+.step .chosen { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.step .chosen span { display: inline-block; font-size: 15px; font-weight: 400; color: #465852; }
+[class*="st-key-step-"][class*="-open"] { padding: 12px 0 20px; }
+[class*="st-key-step-"][class*="-done"] {
+  padding: 12px 10px 12px 16px; border: 1px solid #d3ddda; border-radius: 12px; background: #fff;
+}
+[class*="st-key-line-"] { flex-wrap: nowrap; }
+/* The old content can still be in it for a moment: see steps.py */
+[class*="st-key-step-"]:not([class*="-open"]) > :has(> [class*="st-key-body-"]) { display: none; }
+[class*="-done"] .step { align-items: center; }
+[class*="-done"] .step h2 { padding: 0; font: 500 14px/1.4 Inter, system-ui, sans-serif; color: #465852; }
+[class*="-done"] .step .sign { background: #d8ebe4; color: #0f4c42; }
+[class*="st-key-step-"][class*="-later"] { padding: 10px 0; }
+[class*="-later"] .step h2 { font-size: 20px; padding-top: 4px; color: #5c6d67; }
+[class*="-later"] .step .sign { background: none; box-shadow: inset 0 0 0 2px #aebdb8; color: #5c6d67; }
+[class*="st-key-step_change_"] button { padding: 0 10px; white-space: nowrap; }
+[class*="st-key-step_change_"] button p { font-weight: 600; color: #0f4c42; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Services: the button is invisible and covers its whole card */
+.st-key-services { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.st-key-services > * { display: flex; width: auto; height: 100%; }
+[class*="st-key-service-"] {
+  position: relative; flex: 1; padding: 18px 20px; border-radius: 12px; background: #fff;
+  border: 2px solid #d3ddda; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+[class*="st-key-service-"] > :first-child, [class*="st-key-service-"] > :first-child * { height: 100%; }
+[class*="st-key-service-"]:hover { border-color: #0f4c42; box-shadow: 0 6px 18px #0f4c4224; transform: translateY(-2px); }
+[class*="st-key-service-chosen"] { border-color: #0f4c42; background: #eef6f3; }
+[class*="st-key-service-"]:has(button:focus-visible) { outline: 3px solid #ffc933; outline-offset: 2px; }
+[class*="st-key-service-"] [class*="st-key-book_choose_"] { position: absolute; inset: 0; width: 100% !important; opacity: 0; }
+[class*="st-key-service-"] [class*="st-key-book_choose_"] :is(div, button) { width: 100%; height: 100%; }
+.service {
+  display: grid; grid-template: auto 1fr auto / 1fr auto; gap: 6px 14px; color: #465852;
+}
+.service * { height: auto !important; }
+.service .name { font: 700 19px/1.3 "Space Grotesk", system-ui, sans-serif; color: #10201d; overflow-wrap: anywhere; }
+.service .price { font: 700 19px/1.3 "Space Grotesk", system-ui, sans-serif; color: #10201d; text-align: right; }
+.service .about { grid-column: 1 / -1; line-height: 1.45; }
+.service .length { padding-top: 6px; font-size: 15px; }
+.service .go { padding-top: 6px; }
+.go { font-size: 15px; font-weight: 600; color: #0f4c42; white-space: nowrap; }
+.go::after { content: "\2192"; margin-left: 6px; }
+[class*="st-key-service-chosen"] .go::after { content: "\2713"; }
+
+/* A week in one row, also on a phone. Days without free times stay, but cannot be chosen. */
+[class*="st-key-week-"] { flex-wrap: nowrap; }
+.week { font-weight: 600; text-align: center; }
+[class*="st-key-days-"] { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+[class*="st-key-days-"] button {
+  min-height: 78px; padding: 6px 0; border-radius: 10px; background: #fff; border: 1px solid #aebdb8;
+}
+[class*="st-key-days-"] button p { display: flex; flex-direction: column; align-items: center; font-size: 14px; line-height: 1.3; }
+[class*="st-key-days-"] button strong { font: 700 24px/1.15 "Space Grotesk", system-ui, sans-serif; }
+[class*="st-key-days-"] button:disabled { background: none; border: 1px dashed #c3cfcb; }
+[class*="st-key-days-"] button:disabled p { color: #75857f; }
+.times-of { margin: 6px 0 0; font-size: 17px; }
+.part-of-day { margin: 0; padding: 0; font: 600 14px/1.4 Inter, system-ui, sans-serif; color: #465852; }
+[class*="st-key-times-"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin-bottom: 6px; }
+[class*="st-key-times-"] button { background: #fff; border: 1px solid #aebdb8; font-variant-numeric: tabular-nums; }
+:is([class*="st-key-days-"], [class*="st-key-times-"]) button:hover:not(:disabled) { border-color: #0f4c42; background: #eef6f3; }
+:is([class*="st-key-days-"], [class*="st-key-times-"]) button[data-testid="stBaseButton-primary"] { background: #0f4c42 !important; border-color: #0f4c42; }
+:is([class*="st-key-days-"], [class*="st-key-times-"]) button[data-testid="stBaseButton-primary"] p { color: #fff; font-weight: 600; }
+
+.st-key-new-visit a { width: fit-content; min-height: 44px; padding: 0 18px; border-radius: 8px; background: #0f4c42; }
+.st-key-new-visit a:hover { background: #1c5f54; }
+.st-key-new-visit a :is(p, [data-testid="stIconMaterial"]) { color: #fff; font-weight: 600; }
+
+/* The customer's own details, already known */
+.st-key-person { padding: 14px 10px 14px 16px; border-radius: 10px; background: #eef3f1; flex-wrap: nowrap; }
+.person { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.person strong { font-weight: 600; font-size: 17px; }
+.person span, .hint { color: #465852; }
+.hint { margin: 0; font-size: 15px; }
+:is(.st-key-login_code, .st-key-one_code) input {
+  font: 700 24px/1.2 "Space Grotesk", system-ui, sans-serif; letter-spacing: 0.3em; text-align: center;
+}
+
+/* The visit is booked */
+.success { display: flex; gap: 20px; align-items: center; }
+.success .check { flex: none; position: relative; width: 64px; height: 64px; border-radius: 50%; background: #ffc933; animation: pop 0.4s ease-out; }
+.success .check::after {
+  content: ""; position: absolute; left: 36%; top: 20%; width: 24%; height: 46%;
+  border: solid #0f4c42; border-width: 0 6px 6px 0; border-radius: 2px; transform: rotate(45deg);
+}
+.success p { margin-top: 6px; }
+@keyframes pop { from { transform: scale(0.4); opacity: 0; } }
+.next h2 { margin: 0 0 14px; padding: 0; font: 700 22px/1.2 "Space Grotesk", system-ui, sans-serif; }
+.next ol { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.next li { position: relative; margin: 0; padding-left: 24px; }
+.next li::before { content: ""; position: absolute; left: 4px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: #0f4c42; }
+
+/* Booked visits: the same kind of card */
+[class*="st-key-card-booking-"] {
+  position: relative; padding: 16px 20px; border-radius: 12px; background: #fff;
+  border: 2px solid #d3ddda; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+[class*="st-key-card-booking-"]:hover { border-color: #0f4c42; box-shadow: 0 6px 18px #0f4c4224; transform: translateY(-2px); }
+[class*="st-key-card-booking-"]:has(button:focus-visible) { outline: 3px solid #ffc933; outline-offset: 2px; }
+[class*="st-key-account_show_"] { position: absolute; inset: 0; width: 100% !important; opacity: 0; }
+[class*="st-key-account_show_"] :is(div, button) { width: 100%; height: 100%; }
 .card { display: flex; flex-direction: column; gap: 10px; overflow-wrap: anywhere; }
 .card .name { font: 700 20px/1.25 "Space Grotesk", system-ui, sans-serif; }
 .card .about { color: #465852; }
@@ -58,7 +159,8 @@
 }
 .field-error { margin-top: -8px; font-size: 14px; font-weight: 500; color: #a3261b; }
 
-.visit { display: flex; gap: 20px; }
+.visit { display: flex; gap: 20px; align-items: center; }
+.visit .card { flex: 1; gap: 6px; }
 .visit .date {
   flex: none; width: 68px; padding: 8px 0; border-radius: 10px; background: #e4eeeb;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -73,15 +175,53 @@
 .status.completed { background: #e3e8e6; color: #36453f; }
 .status.cancelled { background: #f9e0dd; color: #8c2117; }
 
-@media (max-width: 500px) {
-  .st-key-header a { padding: 0 9px; }
-  .st-key-header [data-testid="stHorizontalBlock"], .st-key-header { gap: 4px; }
-}
-@media (min-width: 700px) {
-  [class*="st-key-card-booking"] { flex-direction: row; align-items: center; padding: 14px 20px; }
-  [class*="st-key-card-booking"] > :last-child { width: auto; flex: none; }
-}
+@media (max-width: 699px) {
+  [data-testid="stMainBlockContainer"] { padding: 0 16px 116px; }
+  /* No clip-path here: it would also cut off the menu at the bottom. */
+  .st-key-header { clip-path: none; box-shadow: none; margin: 0 -16px 12px; padding: 12px 16px; width: calc(100% + 32px); max-width: none; }
+  .st-key-menu {
+    position: fixed; z-index: 10; inset: auto 0 0; display: flex; flex-wrap: nowrap; gap: 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: #0f4c42;
+    box-shadow: 0 -4px 16px #10201d26;
+  }
+  .st-key-menu > * { flex: 1; width: auto; }
+  .st-key-menu * { max-width: none; }
+  .st-key-menu :is([class*="st-key-link-"], .st-key-current, .stElementContainer, .stPageLink) { width: 100% !important; }
+  .st-key-menu a { flex-direction: column; gap: 2px; justify-content: center; width: 100%; min-height: 52px; padding: 4px; }
+  .st-key-menu a p { font-size: 13px; line-height: 1.3; }
 
+  .hero h1 { font-size: 30px; }
+  .hero p { margin-top: 8px; font-size: 16px; }
+  /* After the first step, the steps themselves say where the customer is. */
+  .stMain:has(.st-key-step-service-done) .hero h1 { font-size: 0; line-height: 0; }
+  .stMain:has(.st-key-step-service-done) .hero p { display: none; }
+  .stMain:has(.st-key-step-service-done) .stElementContainer:has(.hero) { margin-bottom: -32px; }
+  /* Until the last step, the lines above already show what the ticket would. */
+  .stMain:is(:has(.st-key-step-service-open), :has(.st-key-step-time-open)) .st-key-summary { display: none; }
+
+  .step { gap: 12px; }
+  .step h2 { font-size: 23px; }
+  .st-key-services { gap: 10px; }
+  [class*="st-key-service-"] { padding: 14px 16px; }
+  .service { gap: 4px 12px; }
+  /* Only the arrows. The words stay for people who listen to the page. */
+  [class*="st-key-week-"] button { width: 48px; padding: 0; }
+  [class*="st-key-week-"] button p { font-size: 0; }
+  [class*="st-key-days-"] { gap: 5px; }
+  [class*="st-key-days-"] button { min-height: 72px; border-radius: 9px; }
+  [class*="st-key-days-"] button p { font-size: 12.5px; }
+  [class*="st-key-days-"] button strong { font-size: 20px; }
+  [class*="st-key-times-"] { grid-template-columns: repeat(3, 1fr); }
+  .st-key-details, [data-testid="stForm"] { padding: 18px 16px; }
+  .visit { gap: 14px; }
+  .visit .go { font-size: 0; }
+  .visit .go::after { font-size: 20px; margin: 0; }
+  /* What the customer can do comes first: the headline already says which visit it is. */
+  .st-key-one-visit > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] { flex-direction: column-reverse; align-items: stretch; }
+  .st-key-one-visit [data-testid="stColumn"] { width: 100% !important; flex: none; }
+  .success { gap: 14px; }
+  .success .check { width: 52px; height: 52px; }
+}
 /* Contact details at the end of every page */
 .footer { margin-top: 32px; padding-top: 20px; border-top: 1px solid #cdd8d4; color: #465852; }
 .footer a { color: #0f4c42; font-weight: 600; }
@@ -110,6 +250,7 @@
 .ticket dl { margin: 0; padding: 0 !important; display: flex; flex-direction: column; gap: 16px; }
 .ticket dt { font-size: 14px; font-weight: 400; color: #c9ded8; }
 .ticket dd { margin: 0; font-size: 18px; font-weight: 600; white-space: pre-line; }
+.ticket dd.missing { font-weight: 400; color: #9dbfb6; }
 .ticket .price {
   display: flex; justify-content: space-between; align-items: baseline;
   padding-top: 16px; border-top: 1px solid #3b7166;
@@ -120,4 +261,53 @@
 /* On a wide screen the ticket stays in view while the form scrolls */
 @media (min-width: 900px) {
   [data-testid="stLayoutWrapper"]:has(> .st-key-summary) { position: sticky; top: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}
+
+/* One movement for every click: see smooth.js. Whatever has a name here glides from its old place to
+   the new one, and everything else fades. */
+[data-testid="stLayoutWrapper"]:has(> .st-key-movement) { display: none; }
+/* A name also gives an element a layer of its own. The header contains the menu of the phone, which
+   has to stay above everything else. */
+.st-key-header { view-transition-name: header; position: relative; z-index: 5; }
+.hero:not(.success) { view-transition-name: hero; }
+[class*="st-key-step-service-"] { view-transition-name: step-service; }
+[class*="st-key-step-time-"] { view-transition-name: step-time; }
+[class*="st-key-step-details-"] { view-transition-name: step-details; }
+:is(.st-key-ticket, .st-key-ticket-booked, .st-key-ticket-mine) { view-transition-name: ticket; }
+.footer { view-transition-name: footer; }
+@media (max-width: 699px) {
+  .st-key-menu { view-transition-name: menu; }
+  /* The headline makes room for the steps, so it has to go before they arrive. */
+  html[data-changed~="service"]::view-transition-old(hero) { animation-duration: 0.09s; }
+  html[data-changed~="service"]::view-transition-new(hero) { animation-duration: 0.2s; animation-delay: 0.08s; }
+}
+
+::view-transition { pointer-events: none; }  /* the next click already counts */
+/* Old and new take equally long. Otherwise what stays the same, like the header, would turn pale. */
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+  animation-duration: 0.28s; animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+}
+/* Only the two steps that fold and unfold have a different content: first the old one goes, then the
+   new one comes, so that their words are never on top of each other. */
+html[data-changed~="service"]::view-transition-old(step-service),
+html[data-changed~="time"]::view-transition-old(step-time),
+html[data-changed~="details"]::view-transition-old(step-details) { animation-duration: 0.09s; }
+html[data-changed~="service"]::view-transition-new(step-service),
+html[data-changed~="time"]::view-transition-new(step-time),
+html[data-changed~="details"]::view-transition-new(step-details) { animation-duration: 0.2s; animation-delay: 0.08s; }
+/* A list that becomes a line is cut off, not squeezed. */
+::view-transition-group(step-service), ::view-transition-group(step-time),
+::view-transition-group(step-details), ::view-transition-group(ticket) { overflow: clip; border-radius: 12px; }
+::view-transition-group(ticket) { background: #0f4c42; border-radius: 14px; }
+::view-transition-old(step-service), ::view-transition-old(step-time), ::view-transition-old(step-details),
+::view-transition-new(step-service), ::view-transition-new(step-time), ::view-transition-new(step-details),
+::view-transition-old(ticket), ::view-transition-new(ticket) {
+  height: 100%; object-fit: none; object-position: left top;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

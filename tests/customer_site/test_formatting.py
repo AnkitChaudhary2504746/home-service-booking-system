@@ -28,9 +28,9 @@ def test_duration(length, written):
 
 
 def test_times():
-    assert clock(datetime(2027, 1, 4, 9, 5)) == "9:05 AM"
-    assert clock(datetime(2027, 1, 4, 0, 0)) == "12:00 AM"
-    assert day_and_time(datetime(2027, 1, 4, 14, 30)) == "Mon 4 Jan, 2:30 PM"
+    assert clock(datetime(2027, 1, 4, 9, 5)) == "9:05\N{NO-BREAK SPACE}AM"
+    assert clock(datetime(2027, 1, 4, 0, 0)) == "12:00\N{NO-BREAK SPACE}AM"
+    assert day_and_time(datetime(2027, 1, 4, 14, 30)) == "Mon 4 Jan, 2:30\N{NO-BREAK SPACE}PM"
 
 
 def test_names_cannot_become_formatting():

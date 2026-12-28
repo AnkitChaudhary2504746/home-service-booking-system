@@ -9,7 +9,8 @@ import streamlit as st
 from sqlalchemy import update
 
 from app.modules.accounts.models import CustomerLogin
-from customer_site import login_cookie
+from customer_site import calendar_file, login_cookie
+from customer_site.formatting import short_day
 from customer_site.views.book import PERSON
 from tests.customer_site.visitor import (
     EMAIL,
@@ -20,11 +21,12 @@ from tests.customer_site.visitor import (
     emailed_code,
     enter_code,
     fill_in,
+    free_days,
     go_to,
     log_in,
     text,
 )
-from tests.helpers import ADMIN, MONDAY
+from tests.helpers import ADMIN, MONDAY, TUESDAY
 
 # Booking
 
@@ -52,10 +54,118 @@ def test_the_form_is_empty_for_the_next_person(page, client):
     book_visit(page, client)
     click(page, "Book another visit")
 
-    assert page.text_area(key="book_issue_description").value == ""
     assert "Not chosen yet" in text(page)
-    # Only the details of the account are filled in again.
-    assert page.text_input(key="book_name").value == "Test Customer"
+    click(page, "Choose Tap repair")
+    choose_monday(page, "11:00")
+    assert page.text_area(key="book_issue_description").value == ""
+    # Only the details of the account are there again.
+    assert "Test Customer" in text(page)
+
+
+# One step at a time
+
+
+def test_a_finished_step_folds_and_can_be_opened_again(page):
+    assert "1 hour" in text(page)
+    assert free_days(page) == []
+
+    click(page, "Choose Tap repair")
+    assert "Choose Tap repair" not in text(page)
+    assert free_days(page)
+
+    choose_monday(page, "09:30")
+    assert free_days(page) == []
+    assert f"{short_day(MONDAY)}, 9:30 AM" in text(page)
+
+    click(page, "Change time")
+    choose_monday(page, "11:00")
+    assert f"{short_day(MONDAY)}, 11:00 AM" in text(page)
+
+
+def test_a_step_has_the_same_boxes_in_every_state(page):
+    """If a box turned from a list into a line, the browser would show the old list in the new line
+    until the whole page is there. A customer sees that as a jump."""
+
+    def boxes():
+        [steps] = [box for box in _boxes(page.main) if box.proto.id.endswith("-steps")]
+        return [
+            [_direction(step), *[_direction(box) for box in step.children.values()]]
+            for step in steps.children.values()
+        ]
+
+    first = boxes()
+    assert first == [["VERTICAL", "HORIZONTAL", "VERTICAL"]] * 3
+    click(page, "Choose Tap repair")
+    assert boxes() == first
+    choose_monday(page, "09:30")
+    assert boxes() == first
+
+
+def _boxes(block):
+    for child in getattr(block, "children", {}).values():
+        if child.type == "flex_container":
+            yield child
+        yield from _boxes(child)
+
+
+def _direction(box):
+    container = box.proto.flex_container
+    return container.Direction.Name(container.direction)
+
+
+def test_only_another_service_needs_a_new_time(page, create_service, provider, client):
+    other = create_service(name="Drain cleaning")
+    ids = [service["id"] for service in provider["services"]] + [other["id"]]
+    client.patch(f"{ADMIN}/providers/{provider['id']}", json={"service_ids": ids})
+    page.run()
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
+
+    click(page, "Change service")
+    click(page, "Keep Tap repair")
+    assert "9:30 AM" in text(page)
+
+    click(page, "Change service")
+    click(page, "Choose Drain cleaning")
+    assert free_days(page)  # the time has to be chosen again
+
+
+def test_a_time_that_is_taken_meanwhile_is_not_kept(page, client, booking_form):
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
+    other = {**booking_form, "email": "faster@example.com", "starts_at": f"{MONDAY}T09:30:00"}
+    assert client.post(f"{ADMIN}/bookings", json=other).status_code == 201
+
+    page.run()
+
+    assert "was just taken" in page.warning[0].value
+    assert "Log in or register" in text(page)
+    assert free_days(page)
+
+
+def test_full_days_are_shown_but_cannot_be_chosen(page, provider, add_time_off):
+    add_time_off(provider, f"{MONDAY}T00:00:00", f"{TUESDAY}T00:00:00")
+    click(page, "Choose Tap repair")
+    while not [b for b in page.button if b.key == f"book_tile_{MONDAY}"]:
+        click(page, "Later")
+    assert page.button(key=f"book_tile_{MONDAY}").disabled
+    assert free_days(page) != []
+
+
+def test_the_visit_can_be_added_to_a_calendar(client, page):
+    book_visit(page, client)
+    booked = page.session_state["booked"].model_copy(
+        update={"address": "Flat 2, Tower A;\nEND:VCALENDAR", "reference": "BK-2026-00007"}
+    )
+
+    file = calendar_file.create(booked, "Fix, It")
+
+    lines = file.split("\r\n")
+    assert f"DTSTART:{MONDAY:%Y%m%d}T040000Z" in lines  # 9:30 in India
+    assert "SUMMARY:Tap repair\\, Fix\\, It" in lines
+    assert "LOCATION:Flat 2\\, Tower A\\;\\nEND:VCALENDAR" in lines
+    assert lines.count("END:VCALENDAR") == 1
+    assert all(len(line.encode()) <= 75 for line in lines)
 
 
 # Without an account
@@ -66,7 +176,7 @@ def test_a_visitor_sees_times_and_prices_but_cannot_book(page, client):
     choose_monday(page, "09:30")
 
     assert "₹499" in text(page)
-    assert "3. Log in or register" in text(page)
+    assert "Log in or register" in text(page)
     assert "Book this visit" not in [button.label for button in page.button]
     assert not [field for field in page.text_input if field.key.startswith("book_")]
     assert bookings(client) == []
@@ -77,7 +187,7 @@ def test_the_choice_stays_while_logging_in_on_the_same_page(page, client):
     choose_monday(page, "09:30")
     enter_code(page, client, "new@example.com")
 
-    assert "3. Where, and who?" in text(page)
+    assert "Where, and who?" in text(page)
     assert "Not chosen yet" not in text(page)
     fill_in(page)
     click(page, "Book this visit")
@@ -91,6 +201,8 @@ def test_the_form_keeps_its_place_after_the_login(page, client, monkeypatch):
     """The cookie is written by an element that is only there once. If it moved the others, the
     browser would build the form again and lose what the customer is typing at that moment."""
     monkeypatch.setattr(login_cookie, "write", lambda token: st.html("<i>cookie</i>"))
+    click(page, "Choose Tap repair")
+    choose_monday(page, "09:30")
     enter_code(page, client)
     just_logged_in = len(page.main.children)
 
@@ -119,7 +231,7 @@ def test_a_login_that_ended_elsewhere_books_nothing(page, client, db):
 
     assert bookings(client) == []
     assert "Your login has ended." in text(page)
-    assert "3. Log in or register" in text(page)
+    assert "Log in or register" in text(page)
     assert "Not chosen yet" not in text(page)
 
 
@@ -141,20 +253,19 @@ def test_the_next_person_in_the_same_tab_sees_nothing_of_the_last_one(page, clie
 
     assert page.text_area(key="book_issue_description").value == ""
     assert page.text_input(key="book_address").value == ""
+    assert "1 Secret Street" not in text(page)
     go_to(page, "My details")
     assert "Welcome! Who are you?" in text(page)
     assert [page.text_input(key=f"profile_{name}").value for name in PERSON] == ["", "", ""]
 
 
-def test_a_service_and_a_time_are_needed(page, client):
-    enter_code(page, client)
-    click(page, "Book this visit")
-    assert "Please choose a service first." in text(page)
-
-    click(page, "Choose Tap repair")
-    click(page, "Book this visit")
-    assert "Please choose a time first." in text(page)
-    assert bookings(client) == []
+def test_the_visit_can_only_be_booked_after_the_other_steps(page, client):
+    log_in(page, client)
+    go_to(page, "Book a visit")
+    for step in ("Tap repair", "a time"):
+        assert "Book this visit" not in [button.label for button in page.button]
+        click(page, f"Choose {step}") if step == "Tap repair" else choose_monday(page, "09:30")
+    assert "Book this visit" in [button.label for button in page.button]
 
 
 def test_wrong_details_are_marked_and_the_rest_is_kept(page, client):

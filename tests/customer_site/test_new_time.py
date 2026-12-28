@@ -1,11 +1,8 @@
 """The provider is away and nobody else is free, so the customer chooses a new time."""
 
-from datetime import datetime
-
 import pytest
 
-from customer_site.formatting import short_day
-from tests.customer_site.visitor import book_visit, bookings, click, day_choice, log_in, text
+from tests.customer_site.visitor import book_visit, bookings, choose, click, free_days, log_in, text
 from tests.helpers import ADMIN, MONDAY, TUESDAY
 
 
@@ -25,12 +22,8 @@ def test_the_customer_chooses_a_new_time(my_booking, client, send_provider_away)
     assert "Test Provider" not in text(my_booking)
 
     # The free times are open already.
-    while short_day(TUESDAY) not in day_choice(my_booking).options:
-        click(my_booking, "Later")
-    assert short_day(MONDAY) not in day_choice(my_booking).options
-    day_choice(my_booking).set_value(TUESDAY).run()
-    [times] = [pills for pills in my_booking.pills if pills.label.startswith("Free times")]
-    times.set_value(datetime.fromisoformat(f"{TUESDAY}T10:00:00+05:30")).run()
+    choose(my_booking, TUESDAY, "10:00")
+    assert MONDAY not in free_days(my_booking)
     click(my_booking, "Move to")
 
     assert "Your visit is moved." in text(my_booking)
@@ -68,7 +61,7 @@ def test_nobody_is_left_for_the_service(my_booking, client, provider):
     assert "On hold" in text(my_booking)
     # No empty calendar to search through, only the choice that really exists.
     assert my_booking.pills(key="change_kind").options == ["Cancel it"]
-    assert not [pills for pills in my_booking.pills if pills.label == "Day"]
+    assert free_days(my_booking) == []
 
     my_booking.pills(key="change_kind").set_value("cancel").run()
     click(my_booking, "Cancel my visit")
@@ -87,10 +80,6 @@ def test_a_visit_for_a_switched_off_service_can_still_move(my_booking, client, s
     client.patch(f"{ADMIN}/services/{service['id']}", json={"is_active": False})
     my_booking.run()
     my_booking.pills(key="change_kind").set_value("move").run()
-    while short_day(TUESDAY) not in day_choice(my_booking).options:
-        click(my_booking, "Later")
-    day_choice(my_booking).set_value(TUESDAY).run()
-    [times] = [pills for pills in my_booking.pills if pills.label.startswith("Free times")]
-    times.set_value(datetime.fromisoformat(f"{TUESDAY}T10:00:00+05:30")).run()
+    choose(my_booking, TUESDAY, "10:00")
     click(my_booking, "Move to")
     assert "Your visit is moved." in text(my_booking)

@@ -77,11 +77,14 @@ customer_site/          the booking page; it only uses the public API
   login_form.py         log in or register with an emailed code
   booking_details.py    one booking, and moving or cancelling it
   live.py               refreshes an open page when an admin changes something
+  steps.py              the steps of the booking form: one open, finished ones folded
   time_picker.py        choose a day and a free time
+  calendar_file.py      a visit as a calendar file
   form_fields.py        fields about a person and their error messages
   api.py                calls to the backend
   formatting.py         prices, times and texts
   theme.py, theme.css   header, job ticket and styles
+  smooth.js             makes every click one calm movement
   static/               fonts
 .streamlit/config.toml  its address, colours and fonts
 web/                    the web pages (React and TypeScript)
@@ -209,7 +212,8 @@ Customers can:
 
 - **look at** services, prices and free times without logging in
 - **log in or register** with their email address and a code sent to it; there is no password
-- **book a visit**, only with an account; what they chose stays while they log in
+- **book a visit** in three steps, only with an account; what they chose stays while they log in
+- **add the visit to the calendar** of their phone or computer
 - see **all their bookings**, also earlier ones made with the same email address
 - **move or cancel** a visit, and change their name, number and address
 - open one booking with its Booking ID and an emailed code, without logging in; useful after booking on

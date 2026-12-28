@@ -20,7 +20,7 @@ def show(
     with st.container(width=480):
         with st.form(f"{name}_code_form"):
             st.text_input("Code", key=f"{name}_code", autocomplete="one-time-code", max_chars=10)
-            st.form_submit_button(button, type="primary", on_click=on_submit)
+            st.form_submit_button(button, type="primary", on_click=on_submit, width="stretch")
         if problem := st.session_state.get(f"{name}_problem"):
             st.error(problem)
         st.markdown("Nothing after a minute? Check your spam folder, or ask for a new code.")

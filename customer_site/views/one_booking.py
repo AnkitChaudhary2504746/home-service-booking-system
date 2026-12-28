@@ -28,7 +28,9 @@ def _ask_booking() -> None:
         with st.form("one_find"):
             st.text_input("Booking ID", key="one_reference", placeholder="BK-2026-00125")
             text_field("one", "email")
-            st.form_submit_button("Email me a code", type="primary", on_click=_send_code)
+            st.form_submit_button(
+                "Email me a code", type="primary", on_click=_send_code, width="stretch"
+            )
         if problem := st.session_state.get("one_problem"):
             st.error(problem)
 

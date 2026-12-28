@@ -44,7 +44,9 @@ def steps() -> None:
     with st.container(width=480):
         with st.form("login_email_form"):
             text_field("login", "email")
-            st.form_submit_button("Email me a code", type="primary", on_click=_send_code)
+            st.form_submit_button(
+                "Email me a code", type="primary", on_click=_send_code, width="stretch"
+            )
         if problem := st.session_state.get("login_problem"):
             st.error(problem)
         st.markdown("New here? The same step creates your account.")

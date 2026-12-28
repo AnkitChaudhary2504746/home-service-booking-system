@@ -72,6 +72,33 @@ change to the backend.
   open page asks again every 15 seconds, and is redrawn only if something changed.
 - Before booking, the page checks that service and price are still the ones the customer saw.
 
+## One step at a time
+
+At first, all steps were on the page at once. On a phone it was 3,800 pixels long: after choosing a
+service, the free times were far below, and the button to book was at the very end.
+
+- **One step is open.** A finished one folds into a single line with a link to change it, and the next
+  one opens in the same place. The page scrolls only if that place is not in view.
+- **Which step is open is not stored.** It follows from what was chosen, so a time that somebody else
+  takes, or a service that is switched off, opens the right step again by itself.
+- **A week is always complete.** Days without free times are grey, instead of missing.
+- **Customers who were here before** check their details in one line and only describe the problem.
+- **On a phone** the menu is at the bottom, near the thumb.
+
+## Every click is one movement
+
+Streamlit sends a changed page piece by piece and removes the old pieces at the end. In between, the
+customer saw both: old cards squeezed next to the new line, an empty step, and then the page scrolled.
+One click showed about 25 different layouts within half a second.
+
+- **The browser holds the old page** until the new one is complete, and then glides to it, including the
+  scrolling (`smooth.js`, with the View Transitions of the browser). A click now shows two layouts: the
+  old one and the new one. It waits 1.5 seconds at most.
+- **A step always has the same boxes,** whatever its state (`steps.py`). So browsers without View
+  Transitions show no squeezed cards either.
+- **Typing is never held.** Only clicks and the Enter key are.
+- **Customers who asked their device for less motion** see the new page at once.
+
 ## Action items
 
 1. [x] Booking form, confirmation, and view, move and cancel

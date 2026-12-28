@@ -38,7 +38,8 @@ def long_day(day: date) -> str:
 
 
 def clock(moment: datetime) -> str:
-    return f"{moment:%I:%M %p}".lstrip("0")
+    """ "10:00 AM", never broken into two lines."""
+    return f"{moment:%I:%M\N{NO-BREAK SPACE}%p}".lstrip("0")
 
 
 def day_and_time(moment: datetime) -> str:

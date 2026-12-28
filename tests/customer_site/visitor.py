@@ -1,9 +1,9 @@
 """What a visitor does on the Streamlit page, as small steps for the tests."""
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 
-from customer_site.formatting import long_day, short_day
+from customer_site.formatting import clock, long_day
 from tests.helpers import ADMIN, MONDAY
 
 EMAIL = "customer@example.com"
@@ -13,7 +13,8 @@ def text(page):
     """Everything the customer can read, in one string."""
     groups = (page.html, page.markdown, page.subheader, page.error, page.info, page.success)
     values = [str(element.value) for group in groups for element in group]
-    return "\n".join(values + [button.label for button in page.button])
+    shown = "\n".join(values + [button.label for button in page.button])
+    return shown.replace("\N{NO-BREAK SPACE}", " ")
 
 
 def links(page):
@@ -36,17 +37,26 @@ def go_to(page, label):
 
 def choose_monday(page, time):
     """Go to the test Monday, which is always more than a week away, and pick a time."""
-    while short_day(MONDAY) not in day_choice(page).options:
+    choose(page, MONDAY, time)
+
+
+def choose(page, day, time):
+    while day not in free_days(page):
         click(page, "Later")
-    day_choice(page).set_value(MONDAY).run()
-    [times] = [pills for pills in page.pills if pills.label.endswith(long_day(MONDAY))]
-    times.set_value(datetime.fromisoformat(f"{MONDAY}T{time}:00+05:30")).run()
+    [tile] = [button for button in page.button if button.key.endswith(f"_tile_{day}")]
+    tile.click().run()
+    assert long_day(day) in text(page)
+    wanted = datetime.fromisoformat(f"{day}T{time}:00+05:30")
+    [button] = [b for b in page.button if b.key.endswith(f"_time_{wanted.isoformat()}")]
+    assert button.label == clock(wanted)
+    button.click().run()
     assert not page.exception, page.exception
 
 
-def day_choice(page):
-    [days] = [pills for pills in page.pills if pills.label == "Day"]
-    return days
+def free_days(page):
+    """The days of the week on the screen that can be chosen."""
+    tiles = [button for button in page.button if "_tile_" in button.key]
+    return [date.fromisoformat(tile.key[-10:]) for tile in tiles if not tile.disabled]
 
 
 def fill_in(page, **changes):
@@ -56,6 +66,8 @@ def fill_in(page, **changes):
         "address": "12 Example Street, Ahmedabad",
         **changes,
     }
+    if [button for button in page.button if button.label == "Change details"]:
+        click(page, "Change details")  # Customers who were here before see them in one line.
     for name, value in values.items():
         page.text_input(key=f"book_{name}").set_value(value)
     page.text_area(key="book_issue_description").set_value("The tap is leaking.").run()

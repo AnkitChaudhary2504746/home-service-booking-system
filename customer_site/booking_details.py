@@ -47,7 +47,8 @@ def who_comes(booking: api.Booking) -> dict[str, str]:
 def show(reference: str, access: api.BookingAccess, business: api.Business) -> None:
     booking = access.get(reference)
     theme.hero(booking.service.name, f"{long_day(booking.starts_at)}, {clock(booking.starts_at)}")
-    ticket, actions = st.columns([1, 1.2], gap="large")
+    with st.container(key="one-visit"):
+        ticket, actions = st.columns([1, 1.2], gap="large")
     with ticket, st.container(key="ticket-mine"):
         theme.ticket(
             "Booking ID",
@@ -121,7 +122,6 @@ def _show_actions(booking: api.Booking, access: api.BookingAccess, business: api
 def _move(booking: api.Booking, access: api.BookingAccess, business: api.Business) -> None:
     starts_at = choose_time(
         "move",
-        booking.service.id,
         business,
         lambda day: access.list_free_times(booking.reference, day),
     )
@@ -141,7 +141,6 @@ def _move(booking: api.Booking, access: api.BookingAccess, business: api.Busines
         st.error("Somebody just took this time. These are free:")
         suggest(
             "move",
-            booking.service.id,
             business.timezone,
             problem.suggested_times,
             problem_key="change_problem",
@@ -170,12 +169,14 @@ def _save(change: Callable[[], api.Booking], success: str) -> None:
         change()
     except api.ApiError as exc:
         st.session_state["change_problem"] = exc
+        if exc.suggested_times:
+            st.session_state.pop("move_starts_at", None)  # Somebody else has it.
     except api.Unavailable:
         st.session_state["change_problem"] = (
             "We did not get an answer. Check the date on your ticket before you try again."
         )
     else:
-        forget("change_reason", "move_week")
+        forget("change_reason", "move_")
         # Set, not removed: only a new value also clears the choice in the browser.
         st.session_state["change_kind"] = None
         st.session_state["change_opened"] = False

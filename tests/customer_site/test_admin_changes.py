@@ -3,15 +3,14 @@
 import pytest
 
 from customer_site import api
-from customer_site.formatting import short_day
 from tests.customer_site.visitor import (
     book_visit,
     bookings,
     choose_monday,
     click,
-    day_choice,
     enter_code,
     fill_in,
+    free_days,
     log_in,
     text,
 )
@@ -67,10 +66,15 @@ def test_the_chosen_service_is_switched_off(ready_page, client, change_service):
     assert not ready_page.exception
     assert ready_page.warning[0].value.startswith("The service you chose is no longer offered")
     assert "Not chosen yet" in text(ready_page)
-    assert ready_page.text_input(key="book_name").value == "Test Customer"
 
     click(ready_page, "Choose Drain cleaning")
     assert not ready_page.warning
+
+    change_service(is_active=True)
+    click(ready_page, "Change service")
+    click(ready_page, "Choose Tap repair")
+    choose_monday(ready_page, "09:30")
+    assert ready_page.text_input(key="book_name").value == "Test Customer"  # still there
 
 
 def test_it_is_switched_off_just_before_the_last_click(ready_page, client, change_service):
@@ -109,7 +113,7 @@ def test_a_booked_visit_stays_when_its_service_is_switched_off(page, client, cha
 
     click(page, "Open BK-")
     page.pills(key="change_kind").set_value("move").run()
-    assert day_choice(page).options  # moving still works, see test_new_time.py
+    assert free_days(page)  # moving still works, see test_new_time.py
     page.pills(key="change_kind").set_value("cancel").run()
     click(page, "Cancel my visit")
     assert "Your visit is cancelled." in text(page)
@@ -185,11 +189,11 @@ def test_the_customer_cannot_look_further_ahead_than_the_admin_allows(page, clie
 
     click(page, "Later")
     assert later().disabled
-    assert len(day_choice(page).options) == 2  # days 7 and 8
+    assert len(free_days(page)) == 2  # days 7 and 8
 
     # The admin shortens the period while this page is open.
     client.patch(f"{ADMIN}/settings", json={"booking_days_ahead": 1})
     page.run()
     assert not page.exception, page.exception
     assert later().disabled
-    assert short_day(MONDAY) not in day_choice(page).options
+    assert MONDAY not in free_days(page)

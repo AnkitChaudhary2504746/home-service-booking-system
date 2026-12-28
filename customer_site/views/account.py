@@ -63,7 +63,8 @@ def _show_list(
     _section("upcoming", "Coming up", *visits["upcoming"], limits["upcoming"], business.currency)
     if not visits["upcoming"][0]:
         st.markdown("You have no visits planned.")
-    st.page_link(pages.book, label="Book a new visit", icon=":material/add:")
+    with st.container(key="new-visit"):
+        st.page_link(pages.book, label="Book a new visit", icon=":material/add:")
     if visits["past"][0]:
         _section("past", "Past and cancelled", *visits["past"], limits["past"], business.currency)
 
@@ -92,8 +93,10 @@ def _card(booking: api.Booking, currency: str) -> None:
             f'<span class="about">{long_day(start)}, {clock(start)}{escape(provider)}</span>'
             f'<span class="facts"><span class="status {css}">'
             f"{escape(booking_details.status_label(booking))}</span>"
-            f"<strong>{escape(money(booking.price, currency))}</strong></span></div></div>"
+            f"<strong>{escape(money(booking.price, currency))}</strong></span></div>"
+            f'<span class="go" aria-hidden="true">Open</span></div>'
         )
+        # Invisible, and covers the whole card: its text is only read aloud.
         st.button(
             f"Open {booking.reference}",
             key=f"account_show_{booking.reference}",
