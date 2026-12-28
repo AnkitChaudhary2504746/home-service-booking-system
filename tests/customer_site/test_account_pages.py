@@ -53,7 +53,7 @@ def test_long_lists_can_be_extended(page, client, booking_form, provider, set_ho
     for hour in range(8, 20):
         set_hours(provider, {"weekday": "monday", "start_time": "08:00", "end_time": "21:00"})
         form = {**booking_form, "starts_at": f"{MONDAY}T{hour:02}:00:00"}
-        assert client.post("/api/v1/bookings", json=form).status_code == 201
+        assert client.post(f"{ADMIN}/bookings", json=form).status_code == 201
     log_in(page, client)
     assert len([b for b in page.button if b.label.startswith("Open BK-")]) == 10
     click(page, "Show more")

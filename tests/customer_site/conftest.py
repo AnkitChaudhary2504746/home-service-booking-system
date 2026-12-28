@@ -25,6 +25,8 @@ def open_tab(client, monkeypatch, provider, set_hours, cookies):
     """Opens the page in a browser tab. Its calls go to the app under test, not to a server."""
     set_hours(provider, *[period(day, "09:00", "12:00") for day in DAYS])
     monkeypatch.setattr(api, "get_client", lambda: client)
+    # Streamlit's test tool has no real connection, so it does not know an address.
+    monkeypatch.setattr(api, "_visitor_address", lambda: None)
     return lambda: AppTest.from_file(str(SCRIPT), default_timeout=60).run()
 
 

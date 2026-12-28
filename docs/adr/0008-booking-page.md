@@ -65,8 +65,8 @@ change to the backend.
 - Two servers run side by side: the backend (8000) and the booking page (8501).
 - A new public endpoint, `GET /business`, gives the page the company name, currency, time zone,
   headline and contact details. Admins change them under Settings.
-- To the backend, all customers come from the address of the booking page. Limits per visitor must
-  therefore be set in front of Streamlit, not in front of the API.
+- To the backend, all customers come from the address of the booking page. The page therefore passes on
+  the address of each customer, so that the limits per visitor work (ADR-0013).
 - The page remembers no services, settings or free times: it asks the API on every click. At first
   it kept them for a minute, and then offered a service that an admin had just switched off. An
   open page asks again every 15 seconds, and is redrawn only if something changed.
@@ -76,4 +76,5 @@ change to the backend.
 
 1. [x] Booking form, confirmation, and view, move and cancel
 2. [x] Log in and see all bookings (ADR-0009)
-3. [ ] HTTPS and limits per visitor before going live
+3. [x] Limits per visitor (ADR-0013)
+4. [ ] HTTPS before going live

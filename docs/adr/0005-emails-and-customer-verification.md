@@ -108,4 +108,4 @@ reliability with the database we already run. An occasional duplicate is better 
 
 1. [x] Outbox, worker, templates and booking emails
 2. [x] Verification code, and customer view, reschedule and cancel
-3. [ ] Limits per visitor on public endpoints (before deployment)
+3. [x] Limits per visitor on public endpoints (ADR-0013)

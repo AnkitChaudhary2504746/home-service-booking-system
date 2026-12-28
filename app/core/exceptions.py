@@ -37,6 +37,16 @@ class ConflictError(AppError):
     status_code = status.HTTP_409_CONFLICT
 
 
+class TooManyRequestsError(AppError):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+
+    def __init__(self, wait_seconds: int) -> None:
+        minutes = max(1, -(-wait_seconds // 60))
+        unit = "minute" if minutes == 1 else "minutes"
+        super().__init__(f"Too many attempts. Please try again in {minutes} {unit}.")
+        self.headers = {"Retry-After": str(wait_seconds)}
+
+
 class InvalidInputError(AppError):
     """The input has the right shape but breaks a business rule."""
 

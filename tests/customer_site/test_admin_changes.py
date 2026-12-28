@@ -3,6 +3,7 @@
 import pytest
 
 from customer_site import api
+from customer_site.formatting import short_day
 from tests.customer_site.visitor import (
     book_visit,
     bookings,
@@ -13,7 +14,7 @@ from tests.customer_site.visitor import (
     log_in,
     text,
 )
-from tests.helpers import ADMIN
+from tests.helpers import ADMIN, MONDAY
 
 
 @pytest.fixture
@@ -131,7 +132,7 @@ def test_the_admin_writes_the_headline_and_the_contact_details(page, client):
 
 
 def test_both_sides_show_the_same_status_and_provider(
-    page, client, create_provider, service, set_hours
+    page, client, create_provider, service, set_hours, make_late
 ):
     book_visit(page)
     [booking] = bookings(client)
@@ -152,6 +153,7 @@ def test_both_sides_show_the_same_status_and_provider(
     page.run()
     assert "with Second &lt;Provider&gt;" in text(page)
 
+    make_late(booking)
     client.post(f"{url}/status", json={"status": "in_progress"})
     page.run()
     assert "In progress" in text(page)
@@ -168,3 +170,24 @@ def test_a_cancelled_visit_has_no_provider(page, client):
     log_in(page, client)
     assert "Cancelled" in text(page)
     assert "Test Provider" not in text(page)
+
+
+def test_the_customer_cannot_look_further_ahead_than_the_admin_allows(page, client):
+    def later():
+        [button] = [button for button in page.button if button.label == "Later"]
+        return button
+
+    client.patch(f"{ADMIN}/settings", json={"booking_days_ahead": 8})
+    click(page, "Choose ")
+    assert not later().disabled
+
+    click(page, "Later")
+    assert later().disabled
+    assert len(day_choice(page).options) == 2  # days 7 and 8
+
+    # The admin shortens the period while this page is open.
+    client.patch(f"{ADMIN}/settings", json={"booking_days_ahead": 1})
+    page.run()
+    assert not page.exception, page.exception
+    assert later().disabled
+    assert short_day(MONDAY) not in day_choice(page).options

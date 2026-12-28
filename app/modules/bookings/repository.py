@@ -61,6 +61,7 @@ class BookingRepository:
         starts_from: datetime | None,
         starts_before: datetime | None,
         needs_new_time: bool | None,
+        is_late: bool | None,
         search: str | None,
         newest_first: bool,
         limit: int,
@@ -82,6 +83,8 @@ class BookingRepository:
             filters.append(Booking.starts_at < starts_before)
         if needs_new_time is not None:
             filters.append(Booking.needs_new_time == needs_new_time)
+        if is_late is not None:
+            filters.append(Booking.is_late == is_late)
         if search:
             filters.append(
                 or_(

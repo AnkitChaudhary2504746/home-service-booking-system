@@ -18,6 +18,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import engine, get_db
@@ -222,6 +223,24 @@ def book(client: TestClient, booking_form: dict) -> Callable[..., dict]:
         return response.json()
 
     return _book
+
+
+@pytest.fixture
+def make_late(db: Session) -> Callable[[dict], None]:
+    """Move a booking, so that it should have started ten minutes ago. Only then can it start."""
+
+    def _make_late(booking: dict) -> None:
+        db.execute(
+            text(
+                "UPDATE bookings SET starts_at = now() - interval '10 minutes', "
+                "ends_at = now() + interval '50 minutes' WHERE reference = :r"
+            ),
+            {"r": booking["reference"]},
+        )
+        db.commit()
+        db.expire_all()
+
+    return _make_late
 
 
 @pytest.fixture

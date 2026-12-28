@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 
 from app.core.database import DbSession
+from app.core.rate_limits import BOOK, TOO_MANY_REQUESTS, Limits
 from app.core.schemas import CONFLICT, NOT_FOUND, Page, Pagination, QueryId
 from app.modules.availability.schemas import FIRST_DAY, LAST_DAY, AvailableSlots, SlotDay
 from app.modules.bookings.models import BookingStatus
@@ -42,10 +43,23 @@ Bookings = Annotated[BookingService, Depends(get_booking_service)]
     "",
     response_model=BookingConfirmation,
     status_code=status.HTTP_201_CREATED,
+    responses={**NOT_FOUND, **TIME_UNAVAILABLE, **TOO_MANY_REQUESTS},
+)
+def create_booking(data: BookingCreate, bookings: Bookings, limits: Limits) -> BookingConfirmation:
+    """The booking form. If the time is taken, the answer suggests other times."""
+    limits.count(BOOK)
+    return bookings.create_booking(data)
+
+
+@admin_router.post(
+    "",
+    response_model=BookingConfirmation,
+    status_code=status.HTTP_201_CREATED,
     responses={**NOT_FOUND, **TIME_UNAVAILABLE},
 )
-def create_booking(data: BookingCreate, bookings: Bookings) -> BookingConfirmation:
-    """The booking form. If the time is taken, the answer suggests other times."""
+def create_booking_for_customer(data: BookingCreate, bookings: Bookings) -> BookingConfirmation:
+    """For a customer on the phone. The same rules, but no limit: a whole team can share one
+    address."""
     return bookings.create_booking(data)
 
 
@@ -60,6 +74,7 @@ def list_bookings(
     date_from: LocalDay = None,
     date_to: LocalDay = None,
     needs_new_time: bool | None = None,
+    is_late: bool | None = None,
     search: Annotated[
         str | None, Query(max_length=100, description="Part of the Booking ID or contact name")
     ] = None,
@@ -73,6 +88,7 @@ def list_bookings(
         date_from=date_from,
         date_to=date_to,
         needs_new_time=needs_new_time,
+        is_late=is_late,
         search=search,
         newest_first=newest_first,
         limit=page.limit,

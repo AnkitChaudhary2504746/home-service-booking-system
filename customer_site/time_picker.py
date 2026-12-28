@@ -6,25 +6,38 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from customer_site import api
 from customer_site.formatting import clock, day_and_time, long_day, short_day
 
 WEEK = timedelta(days=7)
 
 
 def choose_time(
-    name: str, service_id: int, timezone: str, load: Callable[[date], list[datetime]]
+    name: str,
+    service_id: int,
+    business: api.Business,
+    load: Callable[[date], list[datetime]],
 ) -> datetime | None:
     """`name` keeps the choices of two pickers apart. `load` returns the free times of a day."""
-    first_day = _today(timezone) + WEEK * st.session_state.get(f"{name}_week", 0)
-    _week_buttons(name, first_day)
+    today = _today(business.timezone)
+    last_day = today + timedelta(days=business.booking_days_ahead)
+    last_week = business.booking_days_ahead // WEEK.days
+    # An admin can shorten the period while the page is open.
+    week = min(st.session_state.get(f"{name}_week", 0), last_week)
+    first_day = today + WEEK * week
+    end = min(first_day + WEEK - timedelta(days=1), last_day)
+    _week_buttons(name, week, last_week, f"{short_day(first_day)} to {short_day(end)}")
 
     free = {}
-    for number in range(WEEK.days):
+    for number in range((end - first_day).days + 1):
         day = first_day + timedelta(days=number)
         if times := load(day):
             free[day] = times
     if not free:
-        st.info("No free times in these 7 days. Try later days.")
+        if week < last_week:
+            st.info("No free times on these days. Try later days.")
+        else:
+            st.info(f"No free times on these days. You can book until {long_day(last_day)}.")
         return None
 
     day = st.pills(
@@ -75,8 +88,7 @@ def _select(name: str, service_id: int, timezone: str, moment: datetime, problem
     st.session_state.pop(problem_key, None)
 
 
-def _week_buttons(name: str, first_day: date) -> None:
-    week = st.session_state.get(f"{name}_week", 0)
+def _week_buttons(name: str, week: int, last_week: int, days: str) -> None:
     with st.container(horizontal=True, vertical_alignment="center"):
         st.button(
             "Earlier",
@@ -91,10 +103,11 @@ def _week_buttons(name: str, first_day: date) -> None:
             key=f"{name}_later",
             icon=":material/chevron_right:",
             icon_position="right",
+            disabled=week == last_week,
             on_click=_go_to_week,
             args=(name, week + 1),
         )
-        st.markdown(f"{short_day(first_day)} to {short_day(first_day + WEEK - timedelta(days=1))}")
+        st.markdown(days)
 
 
 def _go_to_week(name: str, week: int) -> None:

@@ -260,7 +260,12 @@ class AvailabilityService:
         day: date,
         ignore_booking_id: int | None = None,
     ) -> list[TimeRange]:
-        """Two providers free at the same time are one slot for the customer."""
+        """Two providers free at the same time are one slot for the customer.
+
+        No day after the last bookable one has free times, whoever asks.
+        """
+        if day > self._business.get_last_bookable_day():
+            return []
         provider_ids = [p.id for p in self._providers.list_active_for_service(service_id)]
         free = self._free_slots(provider_ids, duration, day, ignore_booking_id)
         unique = {slot for slots in free.values() for slot in slots}

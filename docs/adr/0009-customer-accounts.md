@@ -78,4 +78,5 @@ working email nobody can log in.
 ## Action items
 
 1. [x] Login, details and all bookings in the API and on the booking page
-2. [ ] HTTPS and limits per visitor before going live
+2. [x] Limits per visitor (ADR-0013)
+3. [ ] HTTPS before going live

@@ -108,7 +108,7 @@ def _show_actions(booking: api.Booking, access: api.BookingAccess, business: api
         label_visibility="collapsed",
     )
     if change == "move":
-        _move(booking, access, business.timezone)
+        _move(booking, access, business)
     elif change == "cancel":
         _cancel(booking, access)
     problem = st.session_state.get("change_problem")
@@ -118,11 +118,11 @@ def _show_actions(booking: api.Booking, access: api.BookingAccess, business: api
         st.error(sentence(problem.message))
 
 
-def _move(booking: api.Booking, access: api.BookingAccess, timezone: str) -> None:
+def _move(booking: api.Booking, access: api.BookingAccess, business: api.Business) -> None:
     starts_at = choose_time(
         "move",
         booking.service.id,
-        timezone,
+        business,
         lambda day: access.list_free_times(booking.reference, day),
     )
     st.button(
@@ -142,7 +142,7 @@ def _move(booking: api.Booking, access: api.BookingAccess, timezone: str) -> Non
         suggest(
             "move",
             booking.service.id,
-            timezone,
+            business.timezone,
             problem.suggested_times,
             problem_key="change_problem",
         )

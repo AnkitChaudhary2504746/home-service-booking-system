@@ -102,6 +102,15 @@ forgotten in new code, and a constraint alone cannot pick the next free provider
 
 Every booking that is not cancelled has a provider and keeps its time slot.
 
+A visit can become `in_progress` or `completed` only from its own day on, in the time zone of the
+business. If the provider comes earlier, the booking is moved first.
+
+## How far ahead
+
+`booking_days_ahead` in the business settings gives the last day that can be booked. Free times,
+suggestions, new bookings and moving all use it, for customers and admins alike. Without it, one
+visitor could fill the calendar for years. A shorter period does not touch existing bookings.
+
 ## Consequences
 
 - **Easier:** trusting the calendar; explaining what happened to a booking.

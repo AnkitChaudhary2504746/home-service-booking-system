@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.database import DbSession
+from app.core.rate_limits import SEND_CODE, TOO_MANY_REQUESTS, TRY_CODE, Limits
 from app.core.schemas import CONFLICT, NOT_FOUND, ErrorResponse, Page, Pagination
 from app.modules.accounts.schemas import (
     Account,
@@ -50,19 +51,28 @@ Token = Annotated[str | None, Depends(get_token)]
 
 
 @public_router.post(
-    "/login-code", response_model=LoginCodeResponse, status_code=status.HTTP_202_ACCEPTED
+    "/login-code",
+    response_model=LoginCodeResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=TOO_MANY_REQUESTS,
 )
-def request_login_code(data: LoginCodeRequest, accounts: Accounts) -> LoginCodeResponse:
+def request_login_code(
+    data: LoginCodeRequest, accounts: Accounts, limits: Limits
+) -> LoginCodeResponse:
     """Step 1: get a code by email. New customers use this too; there is no password."""
+    limits.count(SEND_CODE)
     accounts.request_code(data.email)
     return LoginCodeResponse(
         detail="A code is on its way. You can ask for another one after a minute."
     )
 
 
-@public_router.post("/login", response_model=LoginToken, responses=WRONG_CODE)
-def log_in(data: LoginRequest, accounts: Accounts) -> LoginToken:
+@public_router.post(
+    "/login", response_model=LoginToken, responses={**WRONG_CODE, **TOO_MANY_REQUESTS}
+)
+def log_in(data: LoginRequest, accounts: Accounts, limits: Limits) -> LoginToken:
     """Step 2: swap the code for an access token. Paste it into the Authorize button above."""
+    limits.count(TRY_CODE)
     return accounts.log_in(data)
 
 

@@ -75,6 +75,11 @@ NEXT_STATUSES = {
 }
 
 
+def long_date(day: date) -> str:
+    """Such as "4 January 2027"."""
+    return f"{day.day} {day:%B %Y}"
+
+
 class BookingService:
     def __init__(self, db: Session) -> None:
         self._db = db
@@ -134,6 +139,8 @@ class BookingService:
             )
         if by_customer:
             self._require_notice(booking)
+        if data.status in {BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED}:
+            self._require_day_of_visit(booking)
         booking.status = data.status
         self._record(booking, BookingAction.STATUS_CHANGED, data.note)
         self._notify_status(booking)
@@ -310,6 +317,7 @@ class BookingService:
         date_from: date | None = None,
         date_to: date | None = None,
         needs_new_time: bool | None = None,
+        is_late: bool | None = None,
         search: str | None = None,
         newest_first: bool = False,
         limit: int,
@@ -326,6 +334,7 @@ class BookingService:
             starts_from=to_moment(date_from, time.min, timezone) if date_from else None,
             starts_before=to_moment(day_after, time.min, timezone) if day_after else None,
             needs_new_time=needs_new_time,
+            is_late=is_late,
             search=search,
             newest_first=newest_first,
             limit=limit,
@@ -380,6 +389,9 @@ class BookingService:
         moving: Booking | None = None,
     ) -> Provider:
         """Pick a free provider, or refuse and suggest other times."""
+        last_day = self._business.get_last_bookable_day()
+        if starts_at.astimezone(self._business.get_timezone()).date() > last_day:
+            raise ConflictError(f"Visits can be booked until {long_date(last_day)}")
         free = self._availability.find_free_providers(
             service_id,
             duration,
@@ -425,6 +437,15 @@ class BookingService:
     def _require_open(booking: Booking) -> None:
         if booking.status not in OPEN:
             raise ConflictError(f"A booking that is {booking.status.value} cannot be changed")
+
+    def _require_day_of_visit(self, booking: Booking) -> None:
+        """Nobody can have done a job that is still to come."""
+        day = booking.starts_at.astimezone(self._business.get_timezone()).date()
+        if day > self._business.get_today():
+            raise ConflictError(
+                f"This visit is on {long_date(day)}, so it cannot be started or completed yet. "
+                "If the provider comes earlier, move the booking first."
+            )
 
     def _is_too_late(self, booking: Booking | BookingDetail) -> bool:
         """Customers must change a visit some time before it starts. Admins always can."""
@@ -486,7 +507,7 @@ class BookingService:
                     "booking_id": booking.reference,
                     "service": booking.service.name,
                     "provider": booking.provider.name,
-                    "date": f"{starts_at:%A}, {starts_at.day} {starts_at:%B %Y}",
+                    "date": f"{starts_at:%A}, {long_date(starts_at)}",
                     "time": f"{starts_at:%I:%M %p}".lstrip("0"),
                     "address": booking.address,
                     "price": str(booking.price),

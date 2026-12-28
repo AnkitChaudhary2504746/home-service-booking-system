@@ -73,8 +73,8 @@ def _open_booking() -> None:
     reference, email = st.session_state["one_code_sent"]
     try:
         access = api.open_booking(reference, email, code_form.read("one"))
-    except api.ApiError:
-        st.session_state["one_problem"] = "This code is wrong or has expired."
+    except api.ApiError as exc:
+        st.session_state["one_problem"] = code_form.explain(exc)
     except api.Unavailable:
         st.session_state["one_problem"] = "We could not check the code. Please try again soon."
     else:

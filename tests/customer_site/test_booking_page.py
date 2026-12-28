@@ -102,7 +102,7 @@ def test_no_free_times(page, client, provider, add_time_off):
         f"{MONDAY + timedelta(days=60)}T00:00:00",
     )
     click(page, "Choose Tap repair")
-    assert "No free times in these 7 days" in text(page)
+    assert "No free times on these days" in text(page)
 
 
 def test_nothing_to_book(page, client, service):

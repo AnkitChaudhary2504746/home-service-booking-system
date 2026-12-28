@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.core.database import DbSession
+from app.core.rate_limits import ADMIN_LOGIN, TOO_MANY_REQUESTS, Limits
 from app.core.schemas import CONFLICT, NOT_FOUND, ErrorResponse, Page, Pagination, PathId
 from app.modules.admins.dependencies import AdminLoginToken, CurrentAdmin
 from app.modules.admins.models import Admin
@@ -34,10 +35,15 @@ def get_admin_service(db: DbSession) -> AdminService:
 Admins = Annotated[AdminService, Depends(get_admin_service)]
 
 
-@public_router.post("/login", response_model=AdminToken, responses=LOGIN_FAILED)
-def log_in(form: Annotated[OAuth2PasswordRequestForm, Depends()], admins: Admins) -> AdminToken:
+@public_router.post(
+    "/login", response_model=AdminToken, responses={**LOGIN_FAILED, **TOO_MANY_REQUESTS}
+)
+def log_in(
+    form: Annotated[OAuth2PasswordRequestForm, Depends()], admins: Admins, limits: Limits
+) -> AdminToken:
     """Log in with your email as `username`. In these docs, use the Authorize button instead."""
-    return admins.log_in(form.username, form.password)
+    limits.count(ADMIN_LOGIN)
+    return admins.log_in(form.username, form.password, limits)
 
 
 @own_router.get("", response_model=AdminAccount)

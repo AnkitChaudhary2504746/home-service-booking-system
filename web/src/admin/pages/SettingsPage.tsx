@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import { useSave, useSettings } from "../../api/hooks";
 import { session } from "../../api/session";
 import type { AdminToken, BusinessSettings } from "../../api/types";
-import { durationLabel } from "../../lib/time";
+import { addDays, dayOf, durationLabel, fullDay, nowIn } from "../../lib/time";
 import { UnsavedGuard } from "../../ui/Confirm";
 import { Field, fieldError, Form } from "../../ui/Form";
 import { Button, PageHeader } from "../../ui/parts";
@@ -46,6 +46,7 @@ function Business({ readOnly }: { readOnly: boolean }) {
     timezone: settings.timezone,
     slot_interval_minutes: String(settings.slot_interval_minutes),
     customer_change_notice_minutes: String(settings.customer_change_notice_minutes),
+    booking_days_ahead: String(settings.booking_days_ahead),
     booking_headline: settings.booking_headline,
     booking_intro: settings.booking_intro,
     contact_phone: settings.contact_phone,
@@ -140,6 +141,21 @@ function Business({ readOnly }: { readOnly: boolean }) {
               />
             )}
           </Field>
+          <Field
+            label="Visits can be booked ahead (days)"
+            error={error("booking_days_ahead")}
+            hint={aheadHint(form.booking_days_ahead, dayOf(nowIn(settings.timezone)))}
+          >
+            {(props) => (
+              <input
+                {...props}
+                type="text"
+                inputMode="numeric"
+                value={form.booking_days_ahead}
+                onChange={set("booking_days_ahead")}
+              />
+            )}
+          </Field>
           <Field label="Headline of the booking page" error={error("booking_headline")} wide>
             {(props) => (
               <input
@@ -216,6 +232,12 @@ function Business({ readOnly }: { readOnly: boolean }) {
       <UnsavedGuard when={changed} />
     </section>
   );
+}
+
+function aheadHint(value: string, today: string): string {
+  const days = Number(value);
+  if (!/^\d+$/.test(value) || days < 1 || days > 730) return "From 1 to 730 days.";
+  return `Today, the last day is ${fullDay(addDays(today, days))}. Also counts for your team.`;
 }
 
 function noticeHint(value: string): string {

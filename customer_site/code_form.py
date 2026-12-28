@@ -5,6 +5,8 @@ from collections.abc import Callable
 
 import streamlit as st
 
+from customer_site import api
+
 
 def show(
     name: str,
@@ -29,3 +31,9 @@ def show(
 
 def read(name: str) -> str:
     return re.sub(r"\s", "", st.session_state.get(f"{name}_code") or "")
+
+
+def explain(refusal: api.ApiError) -> str:
+    """Why the code was not accepted. After too many attempts, even the right one is refused."""
+    too_many = refusal.status == 429
+    return refusal.message if too_many else "This code is wrong or has expired."

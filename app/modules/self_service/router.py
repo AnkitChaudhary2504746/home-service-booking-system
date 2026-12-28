@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.database import DbSession
+from app.core.rate_limits import SEND_CODE, TOO_MANY_REQUESTS, TRY_CODE, Limits
 from app.core.schemas import CONFLICT, ErrorResponse
 from app.modules.availability.schemas import AvailableSlots, SlotDay
 from app.modules.bookings.router import TIME_UNAVAILABLE
@@ -48,12 +49,16 @@ Token = Annotated[str | None, Depends(get_token)]
 
 
 @public_router.post(
-    "/access-code", response_model=AccessCodeResponse, status_code=status.HTTP_202_ACCEPTED
+    "/access-code",
+    response_model=AccessCodeResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=TOO_MANY_REQUESTS,
 )
 def request_access_code(
-    reference: BookingReference, data: AccessCodeRequest, my_booking: MyBooking
+    reference: BookingReference, data: AccessCodeRequest, my_booking: MyBooking, limits: Limits
 ) -> AccessCodeResponse:
     """Step 1: get a code by email. The answer is always the same, even if nothing matches."""
+    limits.count(SEND_CODE)
     my_booking.request_code(reference, data.email)
     return AccessCodeResponse(
         detail="If the details match a booking, a code is on its way. "
@@ -61,11 +66,14 @@ def request_access_code(
     )
 
 
-@public_router.post("/access-token", response_model=AccessToken, responses=WRONG_CODE)
+@public_router.post(
+    "/access-token", response_model=AccessToken, responses={**WRONG_CODE, **TOO_MANY_REQUESTS}
+)
 def exchange_access_code(
-    reference: BookingReference, data: AccessTokenRequest, my_booking: MyBooking
+    reference: BookingReference, data: AccessTokenRequest, my_booking: MyBooking, limits: Limits
 ) -> AccessToken:
     """Step 2: swap the code for an access token. Paste it into the Authorize button above."""
+    limits.count(TRY_CODE)
     return my_booking.exchange_code(reference, data)
 
 

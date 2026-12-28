@@ -27,6 +27,7 @@ ONLY_FULL_ACCESS = {
 AREAS = {
     "bookings": {
         "GET /bookings",
+        "POST /bookings",
         "GET /bookings/{reference}",
         "GET /bookings/{reference}/available-slots",
         "POST /bookings/{reference}/status",

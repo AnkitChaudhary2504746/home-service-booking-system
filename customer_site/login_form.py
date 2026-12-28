@@ -59,8 +59,8 @@ def _log_in() -> None:
     forget("login_problem")
     try:
         session.start(api.log_in(st.session_state["login_code_sent"], code_form.read("login")))
-    except api.ApiError:
-        st.session_state["login_problem"] = "This code is wrong or has expired."
+    except api.ApiError as exc:
+        st.session_state["login_problem"] = code_form.explain(exc)
     except api.Unavailable:
         st.session_state["login_problem"] = "We could not check the code. Please try again soon."
     else:

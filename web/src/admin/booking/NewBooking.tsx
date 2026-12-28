@@ -27,7 +27,7 @@ export function NewBooking({ onClose, onCreated }: Props) {
   const services = useGet<Page<ServicePublic>>("/services", { limit: 100 });
   const create = useSave(
     () =>
-      api<BookingConfirmation>("POST", "/bookings", {
+      api<BookingConfirmation>("POST", "/admin/bookings", {
         body: { ...form, service_id: serviceId, starts_at: startsAt || null },
       }),
     ({ reference }) => {

@@ -1,7 +1,10 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import update
 
+from app.modules.bookings.models import Booking
 from tests.helpers import ADMIN, MONDAY, TUESDAY, period
 
 URL = f"{ADMIN}/bookings"
@@ -37,8 +40,9 @@ def act(client):
 # Status
 
 
-def test_normal_life_of_a_booking_is_recorded(book, act):
+def test_normal_life_of_a_booking_is_recorded(book, act, make_late):
     booking = book()
+    make_late(booking)
 
     act(booking, "status", {"status": "pending", "note": "Called the customer"})
     act(booking, "status", {"status": "confirmed"})
@@ -67,8 +71,9 @@ def test_normal_life_of_a_booking_is_recorded(book, act):
         (["cancelled"], "confirmed"),
     ],
 )
-def test_impossible_status_changes_are_refused(book, act, path, refused):
+def test_impossible_status_changes_are_refused(book, act, make_late, path, refused):
     booking = book()
+    make_late(booking)
     for status in path:
         act(booking, "status", {"status": status})
 
@@ -157,8 +162,9 @@ def test_reschedule_keeps_the_booked_length_and_works_for_inactive_services(
 
 
 @pytest.mark.parametrize("path", [["in_progress"], ["in_progress", "completed"], ["cancelled"]])
-def test_started_or_closed_bookings_cannot_be_moved(book, act, provider, path):
+def test_started_or_closed_bookings_cannot_be_moved(book, act, provider, make_late, path):
     booking = book()
+    make_late(booking)
     for status in path:
         act(booking, "status", {"status": status})
 
@@ -246,3 +252,75 @@ def test_list_can_start_with_the_latest(client, provider, set_hours, book):
     items = client.get(f"{ADMIN}/bookings", params={"newest_first": True}).json()["items"]
 
     assert [b["reference"] for b in items] == [late["reference"], early["reference"]]
+
+
+# Late to start
+
+
+def test_only_the_job_that_should_have_started_is_late(client, book, make_late):
+    late = book(starts_at=f"{MONDAY}T09:00")
+    to_come = book(starts_at=f"{MONDAY}T11:00")
+    make_late(late)
+
+    def listed(**params):
+        items = client.get(URL, params=params).json()["items"]
+        return {item["reference"]: item["is_late"] for item in items}
+
+    assert listed() == {late["reference"]: True, to_come["reference"]: False}
+    assert listed(is_late=True) == {late["reference"]: True}
+    assert listed(is_late=False) == {to_come["reference"]: False}
+
+
+@pytest.mark.parametrize("status", ["in_progress", "cancelled"])
+def test_a_job_is_not_late_any_more_once_it_started_or_ended(client, book, act, make_late, status):
+    booking = book()
+    make_late(booking)
+    assert client.get(f"{URL}/{booking['reference']}").json()["is_late"] is True
+
+    assert act(booking, "status", {"status": status})["is_late"] is False
+
+
+def test_a_late_job_that_moves_is_not_late_any_more(book, act, make_late):
+    booking = book()
+    make_late(booking)
+
+    moved = act(booking, "reschedule", {"starts_at": f"{TUESDAY}T10:00"})
+
+    assert moved["is_late"] is False
+
+
+def test_customers_do_not_see_that_a_job_is_late(book):
+    assert "is_late" not in book()
+
+
+# Not before the day of the visit
+
+
+def test_a_job_cannot_start_before_its_day(client, book, act):
+    booking = book()
+
+    refused = act(booking, "status", {"status": "in_progress"}, expected=409)
+
+    assert f"{MONDAY.day} {MONDAY:%B %Y}" in refused["detail"]
+    assert client.get(f"{URL}/{booking['reference']}").json()["status"] == "confirmed"
+
+
+def test_a_job_that_was_started_too_early_can_only_go_back(db, book, act):
+    """Such jobs can exist from before this rule."""
+    booking = book()
+    db.execute(update(Booking).values(status="in_progress"))
+    db.commit()
+
+    act(booking, "status", {"status": "completed"}, expected=409)
+
+    assert act(booking, "status", {"status": "confirmed"})["status"] == "confirmed"
+
+
+def test_a_job_can_start_earlier_on_its_own_day(db, book, act):
+    """The provider may be early. The day is the one on the wall of the business, not in UTC."""
+    booking = book()
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).replace(hour=23, minute=0, second=0)
+    db.execute(update(Booking).values(starts_at=today, ends_at=today + timedelta(minutes=30)))
+    db.commit()
+
+    assert act(booking, "status", {"status": "in_progress"})["status"] == "in_progress"

@@ -34,9 +34,10 @@ def test_confirmation_contains_the_booking_details(book, emails):
     assert "{" not in email["subject"] + email["body"]
 
 
-def test_each_change_sends_its_own_email(book, act, emails):
+def test_each_change_sends_its_own_email(book, act, emails, make_late):
     booking = book()
     act(booking, "reschedule", {"starts_at": f"{TUESDAY}T09:00", "note": "internal note"})
+    make_late(booking)
     act(booking, "status", {"status": "in_progress"})
     act(booking, "status", {"status": "confirmed"})
     act(booking, "status", {"status": "cancelled"})

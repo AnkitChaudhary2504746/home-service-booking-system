@@ -173,13 +173,14 @@ def test_removing_the_time_off_makes_everything_fine_again(
 
 
 def test_only_open_jobs_in_the_future_are_touched(
-    client, db, book, provider, add_time_off, emails, detail
+    client, db, book, provider, add_time_off, emails, detail, make_late
 ):
     cancelled, started, past = (
         book(starts_at=f"{MONDAY}T{hour}:00", email=f"c{hour}@example.com")
         for hour in ("09", "11", "13")
     )
     client.post(f"{URL}/{cancelled['reference']}/status", json={"status": "cancelled"})
+    make_late(started)
     client.post(f"{URL}/{started['reference']}/status", json={"status": "in_progress"})
     db.execute(
         text(

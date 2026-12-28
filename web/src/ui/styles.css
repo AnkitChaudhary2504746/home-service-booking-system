@@ -616,6 +616,10 @@ textarea {
   color: var(--tone);
 }
 
+td > .tag + .tag {
+  margin-left: 6px;
+}
+
 .tag-grey,
 .tone-grey,
 .dot-grey {

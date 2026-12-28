@@ -7,7 +7,6 @@ import type { Booking, Email, Page, Provider, ProviderDay, Service } from "../..
 import { count } from "../../lib/format";
 import { addDays, dayOf, friendlyDay, longDay, minutesOf, nowIn } from "../../lib/time";
 import { Button, Empty, Loaded, PageHeader } from "../../ui/parts";
-import { isOpen } from "../booking/status";
 import { useFilters, usePanel } from "../panels";
 import { DayPlanner } from "./DayPlanner";
 
@@ -126,7 +125,7 @@ export function TodayPage() {
           <Link to={`/bookings?when=day&day=${day}`}>See all {bookings.data?.total}</Link>
         </p>
       )}
-      <Attention today={today} now={now} />
+      <Attention today={today} />
     </>
   );
 }
@@ -148,7 +147,7 @@ function summary(jobs: Booking[], cancelled: number): string {
 }
 
 /** Things that go wrong silently unless somebody looks. Hidden when all is well. */
-function Attention({ today, now }: { today: string; now: string }) {
+function Attention({ today }: { today: string }) {
   const before = { date_to: addDays(today, -1), limit: 1 };
   const bookings = (status: string, more = {}) =>
     ["/admin/bookings", { status, limit: 1, ...more }] as const;
@@ -158,9 +157,9 @@ function Attention({ today, now }: { today: string; now: string }) {
   const staleConfirmed = useGet<Page<Booking>>(...bookings("confirmed", before), LIVE);
   const staleAssigned = useGet<Page<Booking>>(...bookings("assigned", before), LIVE);
   const unfinished = useGet<Page<Booking>>(...bookings("in_progress", before), LIVE);
-  const todays = useGet<Page<Booking>>(
+  const lateToday = useGet<Page<Booking>>(
     "/admin/bookings",
-    { date_from: today, date_to: today, limit: 100 },
+    { is_late: true, date_from: today, date_to: today, limit: 1 },
     LIVE,
   );
   const can = useCan();
@@ -188,7 +187,7 @@ function Attention({ today, now }: { today: string; now: string }) {
     staleConfirmed,
     staleAssigned,
     unfinished,
-    todays,
+    lateToday,
     ...(withEmails.enabled ? [failed] : []),
     ...(withProviders.enabled ? [plans] : []),
     ...(withServices.enabled ? [services, providers] : []),
@@ -207,14 +206,12 @@ function Attention({ today, now }: { today: string; now: string }) {
   );
   const waiting = pending.data?.total;
   add("pending", "/bookings?status=pending", waiting, `${count(waiting ?? 0, "booking")} waiting for you to confirm`);
-  const late = todays.data?.items.filter(
-    ({ status, starts_at }) => isOpen(status) && starts_at.slice(0, 16) < now,
-  ).length;
+  const late = lateToday.data?.total;
   add(
     "late",
-    `/bookings?when=day&day=${today}`,
+    `/bookings?when=day&day=${today}&status=late`,
     late,
-    `${count(late ?? 0, "job")} today should have started already`,
+    `${count(late ?? 0, "job")} today ${late === 1 ? "is" : "are"} late to start`,
   );
   const never = [
     { status: "pending", total: stalePending.data?.total },

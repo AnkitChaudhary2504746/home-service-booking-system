@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -209,3 +210,66 @@ def test_database_itself_refuses_overlapping_bookings(book, db):
 
     with pytest.raises(IntegrityError, match=NO_OVERLAP_CONSTRAINT):
         db.flush()
+
+
+# Not too far ahead
+
+
+@pytest.fixture
+def last_day(client):
+    """The admin allows bookings until the test Monday, and not a day longer."""
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    settings = {"booking_days_ahead": (MONDAY - today).days}
+    assert client.patch(f"{ADMIN}/settings", json=settings).status_code == 200
+    return MONDAY
+
+
+def test_the_last_day_can_be_booked_but_not_the_day_after(
+    client, book, booking_form, service, slots, last_day
+):
+    assert slots(service, last_day)
+    assert slots(service, TUESDAY) == []
+    book(starts_at=f"{last_day}T09:00")
+
+    response = client.post(URL, json={**booking_form, "starts_at": f"{TUESDAY}T09:00"})
+
+    assert response.status_code == 409
+    assert f"until {last_day.day} {last_day:%B %Y}" in response.json()["detail"]
+    assert client.get(f"{ADMIN}/bookings").json()["total"] == 1
+
+
+def test_a_visit_in_2090_is_refused_without_any_setting(client, booking_form):
+    response = client.post(URL, json={**booking_form, "starts_at": "2090-01-02T10:00"})
+
+    assert response.status_code == 409
+
+
+def test_nobody_can_move_a_visit_too_far_ahead(client, book, last_day):
+    booking = book()
+
+    response = client.post(
+        f"{ADMIN}/bookings/{booking['reference']}/reschedule",
+        json={"starts_at": f"{TUESDAY}T10:00"},
+    )
+
+    assert response.status_code == 409
+    assert "can be booked until" in response.json()["detail"]
+
+
+def test_suggested_times_are_never_too_far_ahead(client, book, booking_form, last_day):
+    for hour in ("09", "10", "11", "12"):
+        book(starts_at=f"{last_day}T{hour}:00", email=f"c{hour}@example.com")
+
+    response = client.post(URL, json=booking_form)
+
+    assert response.status_code == 409
+    assert response.json()["suggested_times"] == []  # Tuesday is free, but too far ahead
+
+
+def test_a_shorter_period_leaves_existing_bookings_alone(client, book):
+    booking = book(starts_at=f"{TUESDAY}T09:00")
+    client.patch(f"{ADMIN}/settings", json={"booking_days_ahead": 1})
+
+    view = admin_view(client, booking)
+
+    assert (view["status"], view["needs_new_time"]) == ("confirmed", False)

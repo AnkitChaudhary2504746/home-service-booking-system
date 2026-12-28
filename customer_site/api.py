@@ -41,6 +41,7 @@ class Business(BaseModel):
     timezone: str
     currency: str
     customer_change_notice_minutes: int
+    booking_days_ahead: int
     booking_headline: str
     booking_intro: str
     contact_phone: str
@@ -194,8 +195,18 @@ def _list_slots(path: str, day: date, token: str | None = None) -> list[datetime
     return [datetime.fromisoformat(slot["starts_at"]) for slot in answer["slots"]]
 
 
+def _visitor_address() -> str | None:
+    """The backend limits how often one visitor may book or ask for a code.
+
+    Without this, all customers would look like one: this server. None on the same computer.
+    """
+    return st.context.ip_address
+
+
 def _call(method: str, path: str, *, token: str | None = None, **request: Any) -> Any:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if address := _visitor_address():
+        headers["X-Forwarded-For"] = address
     # Reading changes nothing, so only the other requests can leave a doubt.
     no_answer = Unavailable if method == "GET" else NoAnswer
     try:

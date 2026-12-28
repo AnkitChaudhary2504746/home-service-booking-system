@@ -2,8 +2,9 @@ import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
+from app.core.rate_limits import VisitorRequests
 from app.modules.bookings.models import Booking
 from app.modules.self_service.models import BookingAccess
 from tests.helpers import ADMIN, MONDAY, TUESDAY, period
@@ -165,11 +166,13 @@ def test_new_code_replaces_the_old_one(booking, ask_code, exchange, let_time_pas
     assert exchange(booking, new).status_code == 200
 
 
-def test_number_of_codes_is_limited(booking, ask_code, let_time_pass):
+def test_number_of_codes_is_limited(db, booking, ask_code, let_time_pass):
+    """This limit is for the booking, whoever asks. So here, each code has another visitor."""
     for _ in range(5):
         assert ask_code(booking)
         assert ask_code(booking) is None  # less than a minute later
         let_time_pass(minutes=2)
+        db.execute(delete(VisitorRequests))
 
     assert ask_code(booking) is None  # five within the hour
     let_time_pass(hours=1)
@@ -266,10 +269,12 @@ def test_customer_gets_suggestions_for_a_taken_time(client, booking, book, log_i
     assert response.json()["suggested_times"]
 
 
-def test_started_booking_cannot_be_cancelled_by_the_customer(client, booking, log_in):
+def test_started_booking_cannot_be_cancelled_by_the_customer(client, booking, log_in, make_late):
     headers = log_in(booking)
+    make_late(booking)
     client.post(f"{ADMIN}/bookings/{booking['reference']}/status", json={"status": "in_progress"})
 
     response = client.post(url(booking, "/cancel"), headers=headers, json={})
 
     assert response.status_code == 409
+    assert "in_progress" in response.json()["detail"]

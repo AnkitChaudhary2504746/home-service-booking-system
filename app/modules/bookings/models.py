@@ -196,3 +196,7 @@ Booking.needs_new_time = column_property(
         ),
     )
 )
+
+# Its time has come, but nobody has started the job. Like above, worked out and never stored, so
+# it ends by itself when the job starts, moves to a later time or is cancelled.
+Booking.is_late = column_property(and_(Booking.status.in_(OPEN), Booking.starts_at < func.now()))

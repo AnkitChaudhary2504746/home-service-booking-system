@@ -818,6 +818,12 @@ td.long-text {
   border-color: var(--green-800);
 }
 
+.slot-day:disabled {
+  border-color: transparent;
+  background: none;
+  opacity: 0.45;
+}
+
 .slot-day[aria-pressed="true"],
 .slot-times button[aria-pressed="true"] {
   border-color: var(--green-800);

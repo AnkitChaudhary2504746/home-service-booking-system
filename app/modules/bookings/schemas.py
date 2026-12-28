@@ -124,6 +124,7 @@ class BookingConfirmation(BookingFacts):
 class BookingAdmin(BookingFacts):
     customer: BookingCustomer
     provider: NamedItem
+    is_late: bool = Field(description="It should have started already, but nobody started it")
     created_at: datetime
     updated_at: datetime
 

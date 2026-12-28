@@ -63,6 +63,10 @@ ChangeNotice = Annotated[
         description="How many minutes before the start customers can still move or cancel",
     ),
 ]
+DaysAhead = Annotated[
+    int,
+    Field(ge=1, le=730, description="The last day that can be booked, counted in days from today"),
+]
 
 
 class BusinessSettingsUpdate(PartialUpdate):
@@ -73,6 +77,7 @@ class BusinessSettingsUpdate(PartialUpdate):
     currency: Currency | None = None
     slot_interval_minutes: SlotInterval | None = None
     customer_change_notice_minutes: ChangeNotice | None = None
+    booking_days_ahead: DaysAhead | None = None
     booking_headline: Headline | None = None
     booking_intro: Intro | None = None
     contact_phone: ContactPhone | None = None
@@ -88,6 +93,7 @@ class BusinessPublic(BaseModel):
     timezone: str
     currency: str
     customer_change_notice_minutes: int
+    booking_days_ahead: int
     booking_headline: str
     booking_intro: str
     contact_phone: str

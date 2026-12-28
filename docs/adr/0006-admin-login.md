@@ -63,8 +63,9 @@ grows or wants two-step login.
 - **One place protects everything:** `main.py` puts all admin routers behind `require_admin`. A
   test calls every endpoint without a login and fails if an unexpected one answers.
 - **Passwords** are hashed with Argon2id, at least 10 characters long, and never returned.
-- **Guessing:** after 5 wrong attempts, login for that account pauses for 5 minutes. The answer is
-  the same for an unknown email, a wrong password and a paused account.
+- **Guessing:** 5 wrong passwords in 5 minutes, for one account and one visitor (ADR-0013). At first
+  the whole account paused, so a stranger who knew the email could keep the admin out. Unknown emails
+  are counted in the same way, so the answers never reveal who is an admin.
 - **The first admin** is created with a command on the server, so there is never a default
   password. The same command resets a forgotten password.
 - **One role:** every admin can do everything (replaced by ADR-0010). An admin cannot deactivate themselves, so at least
@@ -78,12 +79,12 @@ grows or wants two-step login.
 ## Consequences
 
 - **Easier:** adding admin features safely.
-- **Harder:** someone who knows an admin's email can keep that login paused. The command on the
-  server, and limits per visitor, are the answer to that.
+- **Harder:** an attacker with many internet addresses gets 5 attempts with each of them, because the
+  account itself is never paused. A long password is the answer to that.
 - **Revisit:** two-step login, and recording which admin made a change to a booking.
 
 ## Action items
 
 1. [x] Accounts, login, protection of every admin endpoint
-2. [ ] Limits per visitor on login and the public endpoints (before deployment)
+2. [x] Limits per visitor on login and the public endpoints (ADR-0013)
 3. [ ] HTTPS in production, because passwords and tokens travel in each request

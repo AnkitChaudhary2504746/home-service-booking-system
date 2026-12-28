@@ -22,6 +22,7 @@ Design decisions:
 - [ADR-0010: Roles for the admin side](docs/adr/0010-roles.md)
 - [ADR-0011: Jobs of a provider who cannot come](docs/adr/0011-providers-who-cannot-come.md)
 - [ADR-0012: Bookings are confirmed at once, and customers see who comes](docs/adr/0012-confirmed-at-once.md)
+- [ADR-0013: Limits per visitor](docs/adr/0013-limits-per-visitor.md)
 
 ## Structure
 
@@ -35,6 +36,7 @@ app/
     exceptions.py       business errors -> HTTP responses
     schemas.py          pagination and other shared schemas
     access_codes.py     emailed codes and the access tokens they are swapped for
+    rate_limits.py      how often one visitor may book, log in or ask for a code
   modules/
     catalog/            categories and services
       router.py         HTTP endpoints
@@ -146,7 +148,8 @@ uvicorn app.main:app --reload --reload-dir app
 ## Log in as admin
 
 Open the admin page and log in with the account you created. A login lasts 8 hours. After 5 wrong
-passwords, that account has to wait 5 minutes.
+passwords, you have to wait up to 5 minutes. This counts only for your own internet address, so a
+stranger who knows your email cannot lock you out.
 
 To try the API itself, open the API documentation, click **Authorize** and use the "Admin login"
 form: your email goes in `username`; leave `client_id` and `client_secret` empty.
@@ -165,11 +168,15 @@ view, or can manage. A change counts at once.
 | Status | What it means | Next step |
 |---|---|---|
 | Confirmed | A customer booked. The time is reserved, and a provider is chosen. | Click **Start job** on the day of the visit |
-| In progress | The provider is there. | Click **Complete job** |
+| In progress | The provider is there. Not possible before the day of the visit. | Click **Complete job** |
 | Completed, Cancelled | It is over. | |
 
 Customers see the same status and the name of the provider. If you choose another provider, they get
-an email. **Pending** is optional: set it by hand if you want to call the customer first.
+an email. A job that nobody started on time gets the label **Late to start**, until you start, move or
+cancel it. **Pending** is optional: set it by hand if you want to call the customer first.
+
+Visits can be booked up to 90 days ahead. Change this under **Settings**; it also counts for your own
+team and for moving a visit. Bookings that already exist stay.
 
 ### When a provider cannot come
 
@@ -308,7 +315,8 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/admin/provider-days` | Working time and time off of all providers on one day |
 | GET, POST | `/api/v1/admin/customers` | List, search or add customers |
 | GET, PATCH | `/api/v1/admin/customers/{id}` | View or update a customer |
-| GET | `/api/v1/admin/bookings` | List bookings; filter by status, day, customer, provider or service |
+| GET | `/api/v1/admin/bookings` | List bookings; filter by status, day, customer, provider or service, or only late ones |
+| POST | `/api/v1/admin/bookings` | Book for a customer on the phone; no limit per visitor |
 | GET | `/api/v1/admin/bookings/{booking_id}` | One booking with its history |
 | POST | `/api/v1/admin/bookings/{booking_id}/status` | Change the status, including cancelling |
 | GET | `/api/v1/admin/bookings/{booking_id}/available-slots` | Times to which it can move |
@@ -319,7 +327,7 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/admin/email-delivery` | Are emails really sent, or kept in the test inbox? |
 | GET | `/api/v1/admin/email-templates` | The wording of every email |
 | PATCH | `/api/v1/admin/email-templates/{kind}` | Change the wording or switch an email off |
-| GET, PATCH | `/api/v1/admin/settings` | Company name, time zone, currency, slot spacing, notice for changes, texts and contact details of the booking page |
+| GET, PATCH | `/api/v1/admin/settings` | Company name, time zone, currency, slot spacing, notice for changes, how far ahead visits can be booked, texts and contact details of the booking page |
 | GET | `/api/v1/business` | Customers: company name, contact details and texts of the booking page |
 | GET | `/api/v1/categories` | Customers: list active categories |
 | GET | `/api/v1/services` | Customers: list active services |
@@ -343,5 +351,24 @@ customer login, except the two steps to log in.
 | POST | `/api/v1/me/bookings/{booking_id}/reschedule` | Customers: move it |
 | POST | `/api/v1/me/bookings/{booking_id}/cancel` | Customers: cancel it |
 
-**Before deployment:** use HTTPS, and add limits per visitor on login and the public endpoints
-(see ADR-0006).
+### Limits per visitor
+
+| What | Limit for one internet address |
+|---|---|
+| Book on the booking page | 10 an hour |
+| Ask for an emailed code | 10 an hour |
+| Try an emailed code | 30 an hour |
+| Try to log in as admin | 20 in 15 minutes, and 5 wrong passwords in 5 minutes for one account |
+
+After that, the API answers `429` and says how long to wait. To start again at once while you test on
+your own computer, empty the table: `psql home_service -c "DELETE FROM visitor_requests"`.
+
+### Before deployment
+
+- Use HTTPS, with a web server such as Nginx in front of the backend and the booking page.
+- That server must add the visitor's address to `X-Forwarded-For`, for both. Otherwise all visitors look like
+  one, and share the limits.
+- The backend and the booking page believe this header only from their own computer. If the web server or the
+  booking page runs on another one, put its address into the environment variable
+  `FORWARDED_ALLOW_IPS`, for example `127.0.0.1,10.0.0.5`. Never use `*`: then anybody could invent an
+  address.

@@ -26,9 +26,6 @@ class Admin(TimestampMixin, Base):
     # Part of every token. Increasing it makes all earlier tokens of this admin invalid.
     token_version: Mapped[int] = mapped_column(server_default="1")
 
-    failed_logins: Mapped[int] = mapped_column(server_default="0")
-    login_paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
     role: Mapped[Role] = relationship(lazy="selectin")
 
 

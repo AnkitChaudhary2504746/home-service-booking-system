@@ -122,13 +122,12 @@ function Actions({
   if (status === "completed" || status === "cancelled") {
     return <p className="panel-done">This booking is {status}, so it cannot be changed.</p>;
   }
-  // Before the day of the visit, starting it is almost always a slip, so it moves to the list.
+  // The API refuses it before the day of the visit.
   const canStart = dayOf(starts_at) <= today;
-  const early: BookingStatus[] = canStart ? [] : ["in_progress"];
   const others: Partial<Record<BookingStatus, BookingStatus[]>> = {
     pending: [],
-    confirmed: ["pending", ...early],
-    assigned: ["pending", "confirmed", ...early],
+    confirmed: ["pending"],
+    assigned: ["pending", "confirmed"],
     in_progress: ["confirmed"],
   };
   return (

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import commit_or_conflict
 from app.core.exceptions import ConflictError, ForbiddenError, NotAuthenticatedError, NotFoundError
+from app.core.rate_limits import Limit, RateLimiter, forget_for_everybody, keyed_hash
 from app.core.schemas import EmailAddress
 from app.modules.admins.models import UNIQUE_ADMIN_EMAIL_INDEX, Admin
 from app.modules.admins.repository import AdminRepository
@@ -30,13 +31,19 @@ from app.modules.roles.service import RoleService
 CONFLICT_MESSAGES = {UNIQUE_ADMIN_EMAIL_INDEX: "An admin with this email already exists"}
 
 TOKEN_VALID_FOR = timedelta(hours=8)
-MAX_FAILED_LOGINS = 5
-LOGIN_PAUSE = timedelta(minutes=5)
+PASSWORD_TRIES = 5
+PASSWORD_TRIES_PER = timedelta(minutes=5)
 
 # One message for every reason, so it does not reveal which emails belong to an admin.
 LOGIN_FAILED = "Wrong email or password. After 5 wrong attempts, wait 5 minutes."
 
 _email = TypeAdapter(EmailAddress)
+
+
+def _password_tries(email: str) -> Limit:
+    """Each account has a count of its own, for each visitor."""
+    account = keyed_hash(email.lower())[:20]
+    return Limit(f"password:{account}", PASSWORD_TRIES, PASSWORD_TRIES_PER)
 
 
 class AdminService:
@@ -47,24 +54,24 @@ class AdminService:
 
     # Login
 
-    def log_in(self, email: str, password: str) -> AdminToken:
-        admin = self._find_for_login(email)
-        now = datetime.now(UTC)
-        paused = bool(admin and admin.login_paused_until and admin.login_paused_until > now)
+    def log_in(self, email: str, password: str, visitor: RateLimiter) -> AdminToken:
+        """Wrong passwords count for this visitor only, so a stranger cannot lock an admin out.
+
+        They count for every email address, also for one without an account. So being refused
+        does not reveal which addresses belong to an admin.
+        """
+        valid_email = self._read_email(email)
+        tries = _password_tries(valid_email or email)
+        # Counted before the check, so that many attempts at the same moment do not slip through.
+        visitor.count(tries)
+        admin = self._admins.get_by_email(valid_email) if valid_email else None
         correct = check_password(
             password[: MAX_PASSWORD_LENGTH + 1], admin.password_hash if admin else None
         )
-        if admin is None or not admin.is_active or paused:
-            raise NotAuthenticatedError(LOGIN_FAILED)
-        if not correct:
-            admin.failed_logins += 1
-            if admin.failed_logins >= MAX_FAILED_LOGINS:
-                admin.failed_logins = 0
-                admin.login_paused_until = now + LOGIN_PAUSE
-            self._db.commit()
+        if admin is None or not admin.is_active or not correct:
             raise NotAuthenticatedError(LOGIN_FAILED)
 
-        self._forget_failed_logins(admin)
+        visitor.forget(tries)
         token = self._create_token(admin)
         self._db.commit()
         return token
@@ -136,7 +143,7 @@ class AdminService:
         return admin
 
     def reset_password(self, email: str, password: str) -> bool:
-        """For the command on the server. Also reactivates the account and ends any pause."""
+        """For the command on the server. Also reactivates the account and ends any wait."""
         admin = self._admins.get_by_email_for_update(email)
         if admin is None:
             return False
@@ -162,9 +169,11 @@ class AdminService:
         if admin.role_id != role.id or not admin.is_active:
             raise ForbiddenError("Your role does not allow this")
 
-    def _find_for_login(self, email: str) -> Admin | None:
+    @staticmethod
+    def _read_email(email: str) -> str | None:
+        """The address as it is saved, so that writing it differently gives no extra attempts."""
         try:
-            return self._admins.get_by_email_for_update(_email.validate_python(email))
+            return _email.validate_python(email)
         except ValidationError:
             return None
 
@@ -177,12 +186,7 @@ class AdminService:
     def _set_password(self, admin: Admin, password: str) -> None:
         admin.password_hash = hash_password(password)
         admin.token_version += 1
-        self._forget_failed_logins(admin)
-
-    @staticmethod
-    def _forget_failed_logins(admin: Admin) -> None:
-        admin.failed_logins = 0
-        admin.login_paused_until = None
+        forget_for_everybody(self._db, _password_tries(admin.email))
 
     @staticmethod
     def _create_token(admin: Admin) -> AdminToken:

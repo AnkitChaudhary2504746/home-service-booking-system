@@ -23,8 +23,10 @@ class AdminRepository:
     def get_for_update(self, admin_id: int) -> Admin | None:
         return self._db.get(Admin, admin_id, with_for_update=True)
 
+    def get_by_email(self, email: str) -> Admin | None:
+        return self._db.scalar(select(Admin).where(func.lower(Admin.email) == email.lower()))
+
     def get_by_email_for_update(self, email: str) -> Admin | None:
-        """The lock makes simultaneous login attempts count one after the other."""
         return self._db.scalar(
             select(Admin)
             .where(func.lower(Admin.email) == email.lower())

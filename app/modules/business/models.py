@@ -16,6 +16,7 @@ class BusinessSettings(TimestampMixin, Base):
         CheckConstraint(f"id = {SETTINGS_ID}", name="single_row"),
         CheckConstraint("slot_interval_minutes > 0", name="slot_interval_positive"),
         CheckConstraint("customer_change_notice_minutes >= 0", name="change_notice_not_negative"),
+        CheckConstraint("booking_days_ahead > 0", name="booking_days_ahead_positive"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
@@ -24,6 +25,7 @@ class BusinessSettings(TimestampMixin, Base):
     currency: Mapped[str] = mapped_column(String(3))
     slot_interval_minutes: Mapped[int]
     customer_change_notice_minutes: Mapped[int]
+    booking_days_ahead: Mapped[int]
     # The first words on the booking page.
     booking_headline: Mapped[str] = mapped_column(String(100))
     booking_intro: Mapped[str] = mapped_column(String(300))

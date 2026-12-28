@@ -14,7 +14,7 @@ import {
   Pager,
   SearchBox,
 } from "../../ui/parts";
-import { NewTimeTag, STATUS, STATUSES, StatusTag } from "../booking/status";
+import { LateTag, NewTimeTag, STATUS, STATUSES, StatusTag } from "../booking/status";
 import { useFilters, usePanel } from "../panels";
 
 const TIMES = [
@@ -24,8 +24,9 @@ const TIMES = [
   { value: "day", label: "One day" },
 ];
 
-/** Not a status of its own: open bookings whose provider cannot come. */
+/** Not statuses of their own: open bookings whose provider cannot come, or that nobody started. */
 const NEW_TIME = "new_time";
+const LATE = "late";
 
 export function BookingsPage() {
   const settings = useSettings();
@@ -48,8 +49,9 @@ export function BookingsPage() {
       ...range,
       newest_first: when === "past" || when === "all",
       search: get("search"),
-      status: get("status") === NEW_TIME ? null : get("status"),
+      status: [NEW_TIME, LATE].includes(get("status")) ? null : get("status"),
       needs_new_time: get("status") === NEW_TIME ? true : null,
+      is_late: get("status") === LATE ? true : null,
       provider_id: get("provider"),
       service_id: get("service"),
       limit: PAGE_SIZE,
@@ -114,6 +116,7 @@ export function BookingsPage() {
             </option>
           ))}
           <option value={NEW_TIME}>Needs a new time</option>
+          <option value={LATE}>Late to start</option>
         </select>
         {can("providers") && (
           <select
@@ -206,6 +209,7 @@ export function BookingsPage() {
                       <td>
                         <StatusTag status={booking.status} />
                         {booking.needs_new_time && <NewTimeTag />}
+                        {booking.is_late && <LateTag />}
                       </td>
                     </tr>
                   ))}

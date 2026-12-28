@@ -30,7 +30,9 @@ type Props = {
 
 /** Choose a day, then one of the times that are really free on it. */
 export function SlotPicker({ path, value, onChange, suggestions = [], allowTyping }: Props) {
-  const today = dayOf(nowIn(useSettings().timezone));
+  const settings = useSettings();
+  const today = dayOf(nowIn(settings.timezone));
+  const lastDay = addDays(today, settings.booking_days_ahead);
   const [day, setDay] = useState<Day>(value ? dayOf(value) : today);
   const [firstDay, setFirstDay] = useState<Day>(day < addDays(today, 7) ? today : day);
   const slots = useGet<AvailableSlots>(`${path}/available-slots`, { date: day });
@@ -84,13 +86,19 @@ export function SlotPicker({ path, value, onChange, suggestions = [], allowTypin
             type="button"
             className="slot-day"
             aria-pressed={item === day}
+            disabled={item > lastDay}
             onClick={() => setDay(item)}
           >
             <span>{item === today ? "Today" : weekdayName(item)}</span>
             <strong>{dayAndMonth(item)}</strong>
           </button>
         ))}
-        <button type="button" className="icon-button" onClick={() => turn(7)}>
+        <button
+          type="button"
+          className="icon-button"
+          disabled={addDays(firstDay, 7) > lastDay}
+          onClick={() => turn(7)}
+        >
           <ChevronRight aria-hidden />
           <span className="visually-hidden">Later days</span>
         </button>
@@ -121,9 +129,11 @@ export function SlotPicker({ path, value, onChange, suggestions = [], allowTypin
           <input
             type="date"
             min={today}
-            max="2100-12-31"
+            max={lastDay}
             value={day}
-            onChange={(event) => event.target.value >= today && show(event.target.value)}
+            onChange={({ target }) =>
+              target.value >= today && target.value <= lastDay && show(target.value)
+            }
           />
         </label>
         {allowTyping && (

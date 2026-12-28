@@ -37,7 +37,7 @@ def show(business: api.Business, pages: Pages) -> None:
         service = _choose_service(services, business.currency)
         st.subheader("2. When should we come?", anchor=False)
         if service:
-            starts_at = _choose_time(service, business.timezone)
+            starts_at = _choose_time(service, business)
         else:
             starts_at = None
             st.markdown("Choose a service first, and you see its free times here.")
@@ -67,10 +67,10 @@ def show(business: api.Business, pages: Pages) -> None:
         _show_problem(service, business.timezone)
 
 
-def _choose_time(service: api.Service, timezone: str) -> datetime | None:
+def _choose_time(service: api.Service, business: api.Business) -> datetime | None:
     try:
         return choose_time(
-            "book", service.id, timezone, lambda day: api.list_free_times(service.id, day)
+            "book", service.id, business, lambda day: api.list_free_times(service.id, day)
         )
     except api.ApiError:  # An admin switched it off in the moment since the list was loaded.
         st.info(NOT_OFFERED)

@@ -2,6 +2,7 @@
 
 from alembic import context
 
+from app.core import rate_limits  # noqa: F401
 from app.core.database import Base, engine
 
 # Importing the models registers their tables with Base.metadata.
