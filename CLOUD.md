@@ -25,6 +25,7 @@ Design decisions:
 - [ADR-0013: Limits per visitor](docs/adr/0013-limits-per-visitor.md)
 - [ADR-0014: Customers need an account to book](docs/adr/0014-account-needed-to-book.md)
 - [ADR-0015: Checking what people type](docs/adr/0015-checking-what-people-type.md)
+- [ADR-0016: The WhatsApp assistant](docs/adr/0016-whatsapp-assistant.md)
 
 ## Structure
 
@@ -49,6 +50,7 @@ app/
     providers/          service providers (same five files)
     availability/       working hours and time off (same five files)
       slots.py          the free-slot calculation
+      calendar.py       when providers work and are busy, on many days at once
     customers/          customer details (same five files)
     bookings/           booking form, status, reschedule, history (same five files)
       schedule.py       booked times, read by availability
@@ -82,7 +84,8 @@ customer_site/          the booking page; it only uses the public API
   time_picker.py        choose a day and a free time
   calendar_file.py      a visit as a calendar file
   form_fields.py        fields about a person and their error messages
-  checks.py             what is wrong with what a customer typed
+  checks.py             what is wrong with what a customer typed; also used on WhatsApp
+  wording.py            words used on the page and on WhatsApp
   fields.js             what can be typed into a field
   api.py                calls to the backend
   formatting.py         prices, times and texts
@@ -90,6 +93,26 @@ customer_site/          the booking page; it only uses the public API
   smooth.js             makes every click one calm movement
   static/               fonts
 .streamlit/config.toml  its address, colours and fonts
+assistant/              the WhatsApp assistant, an app of its own on port 8002
+  main.py               creates the app
+  webhook.py            the address that Meta calls when a customer writes
+  whatsapp.py           reads what Meta sends, and sends texts, lists and buttons
+  conversation.py       answers every message, also those of the test chat
+  desk.py               understands what was tapped or typed, and takes the right step
+  booking.py            book a visit: service, time, login, details, confirm
+  visits.py             my bookings: see, move, cancel
+  details.py            questions about the customer, and their saved details
+  login.py, logins.py   logging in with an emailed code, and who is logged in
+  times.py, tickets.py  lists of days and times, and a visit as a text
+  agent.py, tools.py    the AI: its instructions, and what it can look up or open
+  facts.py              stops answers with an invented price, time or Booking ID
+  gemini.py             calls to Gemini, the AI of Google
+  backend.py            calls to the public API
+  chats.py, replies.py  what was said before, in memory only, and what we send
+  config.py             its settings from .env
+  chat.py               a test chat in the terminal
+  connect.py            tells Meta our public address at every start
+  config.py             its settings from .env
 web/                    the web pages (React and TypeScript)
   src/
     api/                calls to the backend; schema.ts is generated from it
@@ -137,7 +160,8 @@ ln -s "$PWD/.venv" ~/.venvs/home-service
 
 ## Run
 
-One command starts the backend, the booking page and, if `.env` uses it, Mailpit:
+One command starts the backend, the booking page and, if `.env` has their settings, Mailpit and the
+WhatsApp assistant. With Postgres.app, it also starts the database:
 
 ```bash
 ./run.sh
@@ -223,6 +247,48 @@ Customers can:
   the phone
 
 A login lasts 30 days, or until they log out.
+
+## WhatsApp assistant
+
+Customers can do everything in the chat that they can do on the booking page:
+
+- **look at** services, prices and free times without logging in
+- **book a visit:** choose a service, a day and a time from lists, log in with an emailed code if needed,
+  check a summary and confirm it. The Booking ID comes in the chat and by email.
+- see their bookings, **move or cancel** them, and change their name, number and address
+
+Only the calendar file is missing, because WhatsApp cannot send one.
+
+They can tap lists and buttons, or just write, in any language. Gemini understands what they write: it
+answers questions, or opens the right step. It can never book, move or cancel anything itself: that
+takes a tap on a button, or a typed "yes" right after the summary. If Gemini does not work, everything can
+still be tapped. The steps themselves are in English, like the booking page.
+
+All facts come from the public API, looked up again for every message. Before an answer of the AI is sent,
+`facts.py` checks it: a price, a time or a Booking ID that the API did not return for this message stops it.
+The reasons are in [ADR-0016](docs/adr/0016-whatsapp-assistant.md), and the plan is in
+[docs/whatsapp-assistant-workflow.md](docs/whatsapp-assistant-workflow.md).
+
+Put the `GEMINI_` and `WHATSAPP_` settings from `.env.example` into `.env`. To try the AI without
+WhatsApp, start the backend and run:
+
+```bash
+python -m assistant.chat
+```
+
+`./run.sh` starts the assistant for WhatsApp as soon as these settings are there, together with
+[ngrok](https://ngrok.com), and tells Meta the new address.
+
+**Before real customers use it,** switch the Gemini key to the paid tier. On the free tier, Google may
+use what customers write to improve its products, and allows only a few requests per minute and day.
+
+Meta can only reach a public HTTPS address, and ngrok gives us one. Only the assistant is public then,
+never the backend or the admin page. Meta must also allow real messages, which is easy to miss because
+it accepts the address anyway. Do this once:
+
+- **Publish** the app at Meta. Before that, it only gets test events. Publishing needs a link to a
+  privacy policy: [docs/privacy-policy.md](docs/privacy-policy.md) on GitHub.
+- Connect the WhatsApp account to the app: `POST /{account id}/subscribed_apps`.
 
 ## Emails
 
@@ -343,6 +409,7 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/services` | Customers: list active services |
 | GET | `/api/v1/services/{id}` | Customers: view one active service |
 | GET | `/api/v1/services/{id}/available-slots` | Customers: free times on one day |
+| GET | `/api/v1/services/{id}/available-days` | Customers: the next days with free times, in one request |
 | POST | `/api/v1/bookings/{booking_id}/access-code` | Customers: get a code by email |
 | POST | `/api/v1/bookings/{booking_id}/access-token` | Customers: swap the code for an access token |
 | GET | `/api/v1/bookings/{booking_id}` | Customers: view their booking (token needed) |
@@ -358,6 +425,7 @@ customer login, except the two steps to log in.
 | GET | `/api/v1/me/bookings` | Customers: all their bookings, upcoming or past |
 | GET | `/api/v1/me/bookings/{booking_id}` | Customers: one of their bookings |
 | GET | `/api/v1/me/bookings/{booking_id}/available-slots` | Customers: times to which it can move |
+| GET | `/api/v1/me/bookings/{booking_id}/available-days` | Customers: the next days to which it can move |
 | POST | `/api/v1/me/bookings/{booking_id}/reschedule` | Customers: move it |
 | POST | `/api/v1/me/bookings/{booking_id}/cancel` | Customers: cancel it |
 

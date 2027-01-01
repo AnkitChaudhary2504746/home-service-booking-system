@@ -16,6 +16,7 @@ from app.modules.customers import models as customer_models  # noqa: F401
 from app.modules.notifications import models as notification_models  # noqa: F401
 from app.modules.providers import models as provider_models  # noqa: F401
 from app.modules.self_service import models as self_service_models  # noqa: F401
+from assistant import logins  # noqa: F401
 
 if context.is_offline_mode():
     raise SystemExit("Offline migrations are not supported; run against a database.")
