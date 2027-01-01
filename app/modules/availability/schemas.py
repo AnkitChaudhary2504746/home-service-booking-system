@@ -37,6 +37,18 @@ def _check_sensible_year(value: datetime) -> datetime:
 
 # One local day, in the address of a request for free times.
 SlotDay = Annotated[date, Query(ge=FIRST_DAY, le=LAST_DAY, examples=["2027-01-04"])]
+# For the next days with free times.
+FromDay = Annotated[
+    date | None,
+    Query(
+        alias="from",
+        ge=FIRST_DAY,
+        le=LAST_DAY,
+        examples=["2027-01-04"],
+        description="The first day to look at. Without it, today",
+    ),
+]
+DayLimit = Annotated[int, Query(ge=1, le=100, description="How many days to return at most")]
 LocalTime = Annotated[time, AfterValidator(_check_whole_local_minute)]
 Moment = Annotated[
     datetime,
@@ -170,6 +182,18 @@ class AvailableSlots(BaseModel):
     date: date
     timezone: str
     slots: list[Slot]
+
+
+class AvailableDay(BaseModel):
+    date: date
+    free_times: int = Field(description="How many start times a customer can choose from")
+
+
+class AvailableDays(BaseModel):
+    """The next days with free times. Days without any are left out."""
+
+    timezone: str
+    days: list[AvailableDay]
 
 
 class AvailableProvider(BaseModel):

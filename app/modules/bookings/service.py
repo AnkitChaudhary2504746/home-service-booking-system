@@ -9,7 +9,12 @@ from sqlalchemy.orm import Session
 from app.core.database import commit_or_conflict
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.schemas import in_timezone
-from app.modules.availability.schemas import AvailableSlots, HandoverOutcome, JobHandover
+from app.modules.availability.schemas import (
+    AvailableDays,
+    AvailableSlots,
+    HandoverOutcome,
+    JobHandover,
+)
 from app.modules.availability.service import AvailabilityService
 from app.modules.availability.slots import TimeRange, to_moment, to_utc
 from app.modules.bookings.models import (
@@ -371,13 +376,20 @@ class BookingService:
 
     def list_available_slots(self, reference: str, day: date) -> AvailableSlots:
         """Times to which this booking can move."""
-        booking = self._bookings.get(reference)
-        if booking is None:
-            raise NotFoundError("Booking not found")
-        self._require_open(booking)
+        booking = self._get_open(reference)
         period = TimeRange(booking.starts_at, booking.ends_at)
         return self._availability.list_slots_for_booking(
             booking.id, booking.service_id, period, day
+        )
+
+    def list_available_days(
+        self, reference: str, first_day: date | None, limit: int
+    ) -> AvailableDays:
+        """The next days to which this booking can move."""
+        booking = self._get_open(reference)
+        period = TimeRange(booking.starts_at, booking.ends_at)
+        return self._availability.list_days_for_booking(
+            booking.id, booking.service_id, period, first_day, limit
         )
 
     # Helpers
@@ -433,6 +445,13 @@ class BookingService:
             return booked.get(provider.id, 0) + sum(whole_day.overlaps(job) for job in promised)
 
         return min(free, key=lambda provider: (jobs_that_day(provider), provider.id))
+
+    def _get_open(self, reference: str) -> Booking:
+        booking = self._bookings.get(reference)
+        if booking is None:
+            raise NotFoundError("Booking not found")
+        self._require_open(booking)
+        return booking
 
     @staticmethod
     def _require_open(booking: Booking) -> None:

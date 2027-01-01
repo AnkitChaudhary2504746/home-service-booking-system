@@ -2,15 +2,18 @@
 
 from collections import defaultdict
 from collections.abc import Collection
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import InvalidInputError, NotFoundError
 from app.core.schemas import in_timezone
-from app.modules.availability.models import TimeOff, Weekday, WorkingHours
+from app.modules.availability.calendar import Calendar, limits_of_days
+from app.modules.availability.models import TimeOff, WorkingHours
 from app.modules.availability.repository import AvailabilityRepository
 from app.modules.availability.schemas import (
+    AvailableDay,
+    AvailableDays,
     AvailableSlots,
     Period,
     ProviderDay,
@@ -24,7 +27,6 @@ from app.modules.availability.slots import (
     TimeRange,
     find_free_slots,
     is_free,
-    to_moment,
     to_utc,
 )
 from app.modules.bookings.schedule import BookingSchedule
@@ -137,9 +139,12 @@ class AvailabilityService:
         provider_ids = [provider.id for provider in providers]
         timezone = self._business.get_timezone()
         scheduled = self._availability.find_with_working_hours(provider_ids)
-        working = self._load_working_periods(provider_ids, day)
+        calendar = Calendar(timezone, self._availability.list_working_hours_of(provider_ids))
+        whole_day = limits_of_days(day, day, timezone)
         time_off = defaultdict(list)
-        for item in self._availability.list_time_off_between(provider_ids, *self._day_limits(day)):
+        for item in self._availability.list_time_off_between(
+            provider_ids, whole_day.start, whole_day.end
+        ):
             time_off[item.provider_id].append(TimeOffAdmin.model_validate(item))
         return [
             in_timezone(
@@ -148,7 +153,8 @@ class AvailabilityService:
                     name=provider.name,
                     has_weekly_hours=provider.id in scheduled,
                     working=[
-                        Period(starts_at=p.start, ends_at=p.end) for p in working[provider.id]
+                        Period(starts_at=p.start, ends_at=p.end)
+                        for p in calendar.working(provider.id, day)
                     ],
                     time_off=sorted(time_off[provider.id], key=lambda item: item.starts_at),
                 ),
@@ -178,6 +184,54 @@ class AvailabilityService:
             service_id, period.end - period.start, day, ignore_booking_id=booking_id
         )
         return self._describe_slots(day, [slot for slot in slots if slot.start != period.start])
+
+    def list_available_days(
+        self, service_id: int, first_day: date | None, limit: int
+    ) -> AvailableDays:
+        """The next days on which at least one provider is free, for customers."""
+        service = self._catalog.get_available_service(service_id)
+        return self._find_days(service_id, service.duration, first_day, limit)
+
+    def list_days_for_booking(
+        self,
+        booking_id: int,
+        service_id: int,
+        period: TimeRange,
+        first_day: date | None,
+        limit: int,
+    ) -> AvailableDays:
+        """Like `list_slots_for_booking`, for the next days."""
+        return self._find_days(
+            service_id,
+            period.end - period.start,
+            first_day,
+            limit,
+            ignore_booking_id=booking_id,
+            without=period.start,
+        )
+
+    def _find_days(
+        self,
+        service_id: int,
+        duration: timedelta,
+        first_day: date | None,
+        limit: int,
+        *,
+        ignore_booking_id: int | None = None,
+        without: datetime | None = None,
+    ) -> AvailableDays:
+        """Loads everything once, however many days it has to look at."""
+        today, last_day = self._business.get_today(), self._business.get_last_bookable_day()
+        day = max(first_day or today, today)
+        provider_ids = [p.id for p in self._providers.list_active_for_service(service_id)]
+        calendar = self._load_calendar(provider_ids, day, max(day, last_day), ignore_booking_id)
+        found = []
+        while day <= last_day and len(found) < limit:
+            slots = self._unique_slots(calendar, provider_ids, duration, day)
+            if count := sum(slot.start != without for slot in slots):
+                found.append(AvailableDay(date=day, free_times=count))
+            day += timedelta(days=1)
+        return AvailableDays(timezone=self._business.get_timezone().key, days=found)
 
     def can_be_done(self, service_id: int, *, without: int | None = None) -> bool:
         """Does anybody with weekly hours do this service? `without` leaves one provider out."""
@@ -218,12 +272,10 @@ class AvailabilityService:
         Use `ignore_booking_id` when moving a booking: it must not block itself.
         """
         providers = self._providers.list_active_for_service(service_id, lock=lock)
-        free = self._free_slots(
-            [provider.id for provider in providers],
-            duration,
-            self._local_day(starts_at),
-            ignore_booking_id,
-        )
+        provider_ids = [provider.id for provider in providers]
+        day = self._local_day(starts_at)
+        calendar = self._load_calendar(provider_ids, day, day, ignore_booking_id)
+        free = self._free_slots(calendar, provider_ids, duration, day)
         return [
             provider
             for provider in providers
@@ -234,10 +286,9 @@ class AvailabilityService:
         self, provider_id: int, period: TimeRange, *, ignore_booking_id: int | None = None
     ) -> bool:
         """Can the provider take on an existing booking? Its start may be off today's slot grid."""
-        working, busy = self._load_day(
-            [provider_id], self._local_day(period.start), ignore_booking_id
-        )
-        return is_free(period, working[provider_id], busy[provider_id])
+        day = self._local_day(period.start)
+        calendar = self._load_calendar([provider_id], day, day, ignore_booking_id)
+        return is_free(period, calendar.working(provider_id, day), calendar.busy(provider_id, day))
 
     def suggest_times(
         self, service_id: int, duration: timedelta, wanted: datetime
@@ -267,25 +318,26 @@ class AvailabilityService:
         if day > self._business.get_last_bookable_day():
             return []
         provider_ids = [p.id for p in self._providers.list_active_for_service(service_id)]
-        free = self._free_slots(provider_ids, duration, day, ignore_booking_id)
+        calendar = self._load_calendar(provider_ids, day, day, ignore_booking_id)
+        return self._unique_slots(calendar, provider_ids, duration, day)
+
+    def _unique_slots(
+        self, calendar: Calendar, provider_ids: list[int], duration: timedelta, day: date
+    ) -> list[TimeRange]:
+        free = self._free_slots(calendar, provider_ids, duration, day)
         unique = {slot for slots in free.values() for slot in slots}
         return sorted(unique, key=lambda slot: slot.start)
 
     def _free_slots(
-        self,
-        provider_ids: list[int],
-        duration: timedelta,
-        day: date,
-        ignore_booking_id: int | None = None,
+        self, calendar: Calendar, provider_ids: list[int], duration: timedelta, day: date
     ) -> dict[int, list[TimeRange]]:
         """Free slots on one local day for each provider."""
-        working, busy = self._load_day(provider_ids, day, ignore_booking_id)
         interval = timedelta(minutes=self._business.get_settings().slot_interval_minutes)
         now = datetime.now(UTC)
         return {
             provider_id: find_free_slots(
-                working_periods=working[provider_id],
-                busy=busy[provider_id],
+                working_periods=calendar.working(provider_id, day),
+                busy=calendar.busy(provider_id, day),
                 duration=duration,
                 interval=interval,
                 not_before=now,
@@ -293,41 +345,21 @@ class AvailabilityService:
             for provider_id in provider_ids
         }
 
-    def _load_day(
-        self, provider_ids: list[int], day: date, ignore_booking_id: int | None
-    ) -> tuple[dict[int, list[TimeRange]], dict[int, list[TimeRange]]]:
-        """Working periods and busy times (time off and bookings) for each provider."""
-        working = self._load_working_periods(provider_ids, day)
-        day_start, day_end = self._day_limits(day)
-        busy = defaultdict(list)
-        for item in [
-            *self._availability.list_time_off_between(provider_ids, day_start, day_end),
-            *self._bookings.list_between(
-                provider_ids, day_start, day_end, ignore_booking_id=ignore_booking_id
-            ),
-        ]:
-            busy[item.provider_id].append(TimeRange(item.starts_at, item.ends_at))
-        return working, busy
-
-    def _load_working_periods(
-        self, provider_ids: Collection[int], day: date
-    ) -> dict[int, list[TimeRange]]:
+    def _load_calendar(
+        self, provider_ids: list[int], first: date, last: date, ignore_booking_id: int | None
+    ) -> Calendar:
+        """Working hours and busy times (time off and bookings) from one day to another."""
         timezone = self._business.get_timezone()
-        working = defaultdict(list)
-        for hours in self._availability.list_working_hours_on(provider_ids, Weekday.of(day)):
-            working[hours.provider_id].append(
-                TimeRange(
-                    to_moment(day, hours.start_time, timezone),
-                    to_moment(day, hours.end_time, timezone),
-                )
-            )
-        return working
-
-    def _day_limits(self, day: date) -> tuple[datetime, datetime]:
-        timezone = self._business.get_timezone()
-        return (
-            to_moment(day, time.min, timezone),
-            to_moment(day + timedelta(days=1), time.min, timezone),
+        days = limits_of_days(first, last, timezone)
+        return Calendar(
+            timezone,
+            self._availability.list_working_hours_of(provider_ids),
+            [
+                *self._availability.list_time_off_between(provider_ids, days.start, days.end),
+                *self._bookings.list_between(
+                    provider_ids, days.start, days.end, ignore_booking_id=ignore_booking_id
+                ),
+            ],
         )
 
     def _local_day(self, moment: datetime) -> date:

@@ -9,10 +9,10 @@ from customer_site.form_fields import (
     fill_in,
     forget,
     read_person,
-    sentence,
     text_field,
 )
 from customer_site.pages import Pages
+from customer_site.wording import sentence
 
 INCOMPLETE = "Please correct the marked fields."
 

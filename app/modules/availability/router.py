@@ -10,8 +10,11 @@ from app.core.schemas import NOT_FOUND, Page, Pagination, PathId
 from app.modules.availability.schemas import (
     FIRST_DAY,
     LAST_DAY,
+    AvailableDays,
     AvailableProvider,
     AvailableSlots,
+    DayLimit,
+    FromDay,
     JobHandover,
     Moment,
     ProviderDay,
@@ -154,3 +157,16 @@ def list_available_slots(
 ) -> AvailableSlots:
     """Times a customer can choose on one day."""
     return availability.list_available_slots(service_id, date)
+
+
+@public_router.get(
+    "/services/{service_id}/available-days", response_model=AvailableDays, responses=NOT_FOUND
+)
+def list_available_days(
+    service_id: PathId,
+    availability: Availability,
+    first_day: FromDay = None,
+    limit: DayLimit = 10,
+) -> AvailableDays:
+    """The next days with free times. One request, instead of one for each day."""
+    return availability.list_available_days(service_id, first_day, limit)

@@ -115,6 +115,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/services/{service_id}/available-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Available Days
+         * @description The next days with free times. One request, instead of one for each day.
+         */
+        get: operations["list_available_days_api_v1_services__service_id__available_days_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bookings/{reference}/access-code": {
         parameters: {
             query?: never;
@@ -373,6 +393,26 @@ export interface paths {
          * @description Times on one day to which this booking can move.
          */
         get: operations["list_my_slots_api_v1_me_bookings__reference__available_slots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/bookings/{reference}/available-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Days
+         * @description The next days to which this booking can move.
+         */
+        get: operations["list_my_days_api_v1_me_bookings__reference__available_days_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1301,6 +1341,29 @@ export interface components {
             password?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+        };
+        /** AvailableDay */
+        AvailableDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Free Times
+             * @description How many start times a customer can choose from
+             */
+            free_times: number;
+        };
+        /**
+         * AvailableDays
+         * @description The next days with free times. Days without any are left out.
+         */
+        AvailableDays: {
+            /** Timezone */
+            timezone: string;
+            /** Days */
+            days: components["schemas"]["AvailableDay"][];
         };
         /** AvailableProvider */
         AvailableProvider: {
@@ -2931,6 +2994,51 @@ export interface operations {
             };
         };
     };
+    list_available_days_api_v1_services__service_id__available_days_get: {
+        parameters: {
+            query?: {
+                /** @description The first day to look at. Without it, today */
+                from?: string | null;
+                /** @description How many days to return at most */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                service_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableDays"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     request_access_code_api_v1_bookings__reference__access_code_post: {
         parameters: {
             query?: never;
@@ -3614,6 +3722,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AvailableSlots"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_days_api_v1_me_bookings__reference__available_days_get: {
+        parameters: {
+            query?: {
+                /** @description The first day to look at. Without it, today */
+                from?: string | null;
+                /** @description How many days to return at most */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Booking ID */
+                reference: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableDays"];
                 };
             };
             /** @description Unauthorized */

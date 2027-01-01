@@ -5,36 +5,17 @@ from collections.abc import Callable
 import streamlit as st
 
 from customer_site import api, theme
-from customer_site.form_fields import forget, sentence
+from customer_site.form_fields import forget
 from customer_site.formatting import clock, day_and_time, duration, long_day, money
 from customer_site.live import refresh_when_changed
 from customer_site.time_picker import choose_time, suggest
-
-# The same words as on the admin page, so that both sides talk about the same thing.
-STATUS = {
-    "pending": "Pending",
-    "confirmed": "Confirmed",
-    "assigned": "Confirmed",
-    "in_progress": "In progress",
-    "completed": "Completed",
-    "cancelled": "Cancelled",
-}
-ENDED = {"completed", "cancelled"}
-CHOOSE_NEW_TIME = (
-    "We are sorry: we can't come at this time any more. "
-    "Please choose a new time that suits you, or cancel the visit."
+from customer_site.wording import (
+    CHOOSE_NEW_TIME,
+    ENDED,
+    NOBODY_LEFT,
+    sentence,
+    status_label,
 )
-NOBODY_LEFT = (
-    "We are sorry: we can't come at this time any more, and we have nobody else for this service "
-    "at the moment. You don't need to do anything: we will contact you. "
-    "If you don't want to wait, you can cancel the visit."
-)
-
-
-def status_label(booking: api.Booking) -> str:
-    if booking.needs_new_time:
-        return "New time needed" if booking.can_move else "On hold"
-    return STATUS.get(booking.status, booking.status)
 
 
 def who_comes(booking: api.Booking) -> dict[str, str]:

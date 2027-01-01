@@ -8,6 +8,7 @@ manages the bookings.
 | Booking page | Customers book, move and cancel visits | http://127.0.0.1:8501 |
 | Admin page | The company manages services, providers and bookings | http://127.0.0.1:8000/admin |
 | API | All the rules and data (FastAPI and PostgreSQL) | http://127.0.0.1:8000/docs |
+| WhatsApp assistant | Customers book, move and cancel visits in the chat, and an AI answers questions (optional) | see [CLOUD.md](CLOUD.md#whatsapp-assistant) |
 
 This page shows how to run it on your computer. For everything else (structure, features, all
 endpoints, design decisions), read [CLOUD.md](CLOUD.md).
@@ -86,7 +87,10 @@ npm --prefix web run build
 ./run.sh
 ```
 
-This starts everything and prints the addresses. Press `Ctrl+C` to stop.
+This starts everything and prints the addresses: the backend with the admin page, the booking page
+and, if `.env` has their settings, Mailpit and the WhatsApp assistant. With
+[Postgres.app](https://postgresapp.com), it also starts the database. Press `Ctrl+C` to stop; only the
+database keeps running.
 
 ## First steps
 
@@ -133,6 +137,7 @@ npm --prefix web test
 |---|---|
 | `Port 8000 is already in use` | It is still running in another terminal. Press `Ctrl+C` there. |
 | `connection refused` on port 5432 | PostgreSQL is not running. Start it and try again. |
+| `WhatsApp not connected` | The reason is next to it. The token from the page of your app at Meta expires soon: create a new one and put it into `.env`. |
 | `database "home_service" does not exist` | Do step 3 again. |
 | `role "..." does not exist` or `password authentication failed` | Put your PostgreSQL user and password into `.env`, see step 4. |
 | `createdb: command not found` | PostgreSQL is not in your `PATH`. With Postgres.app: `export PATH="/Applications/Postgres.app/Contents/Versions/latest/bin:$PATH"` |
