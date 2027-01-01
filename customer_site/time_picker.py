@@ -13,10 +13,9 @@ import streamlit as st
 
 from customer_site import api
 from customer_site.formatting import clock, day_and_time, long_day, short_day
+from customer_site.wording import PARTS_OF_DAY
 
 WEEK = timedelta(days=7)
-# Until which hour each part of the day lasts.
-PARTS_OF_DAY = {"Morning": 12, "Afternoon": 17, "Evening": 24}
 
 type FreeTimes = Callable[[date], list[datetime]]
 

@@ -4,8 +4,7 @@ The backend checks everything again and has the last word. These checks only say
 """
 
 import re
-
-from customer_site.api import Business
+from typing import Protocol
 
 CODE_DIGITS = 6
 EMAIL = re.compile(r"[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[^\s@.]{2,}")
@@ -14,6 +13,13 @@ WRONG_EMAIL = "Please enter a valid email address, such as you@example.com."
 WRONG_CODE = f"The code has {CODE_DIGITS} digits. You find it in the email."
 TOO_LONG = "This is too long. Please shorten it."
 LONGEST = {"name": 100, "address": 500, "issue_description": 2000}
+
+
+class Business(Protocol):
+    """The settings that say what a mobile number looks like."""
+
+    country_code: str
+    mobile_digits: int
 
 
 def is_email(text: str) -> bool:
@@ -51,12 +57,16 @@ def hint(name: str, business: Business) -> str:
 
 
 def mobile_digits(number: str, business: Business) -> str:
-    """The digits after the country code. Also understands a pasted "+91 98765-43210"."""
+    """The digits after the country code. Also understands a pasted "+91 98765-43210", and the
+    zero that people dial before a number inside the country."""
     digits = re.sub(r"\D", "", number)
     code = business.country_code.removeprefix("+")
     is_longer = len(digits) > business.mobile_digits and digits.startswith(code)
     has_code = number.strip().startswith(business.country_code) or is_longer
-    return digits.removeprefix(code) if has_code else digits
+    if has_code:
+        return digits.removeprefix(code)
+    has_zero = len(digits) == business.mobile_digits + 1 and digits.startswith("0")
+    return digits[1:] if has_zero else digits
 
 
 def full_mobile(number: str, business: Business) -> str:

@@ -9,6 +9,7 @@ from customer_site.formatting import clock, long_day, money
 from customer_site.live import refresh_when_changed
 from customer_site.pages import Pages
 from customer_site.views import profile
+from customer_site.wording import status_label
 
 PAGE_SIZE = 10
 MOST = 100  # the backend sends no more than this at once
@@ -92,7 +93,7 @@ def _card(booking: api.Booking, currency: str) -> None:
             f'<div class="card"><span class="name">{escape(booking.service.name)}</span>'
             f'<span class="about">{long_day(start)}, {clock(start)}{escape(provider)}</span>'
             f'<span class="facts"><span class="status {css}">'
-            f"{escape(booking_details.status_label(booking))}</span>"
+            f"{escape(status_label(booking))}</span>"
             f"<strong>{escape(money(booking.price, currency))}</strong></span></div>"
             f'<span class="go" aria-hidden="true">Open</span></div>'
         )

@@ -115,11 +115,6 @@ def fill_in(form: str, profile: api.Profile, business: api.Business) -> None:
             st.session_state[f"{form}_{name}"] = value
 
 
-def sentence(message: str) -> str:
-    """The backend's messages have no full stop."""
-    return f"{message}.".replace("..", ".")
-
-
 def forget(*prefixes: str) -> None:
     """Remove everything from `st.session_state` whose name starts like this."""
     for key in [key for key in st.session_state if str(key).startswith(prefixes)]:

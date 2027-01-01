@@ -9,7 +9,7 @@ from html import escape
 import streamlit as st
 
 from customer_site import api, calendar_file, login_form, session, steps, theme
-from customer_site.booking_details import status_label, who_comes
+from customer_site.booking_details import who_comes
 from customer_site.form_fields import (
     PERSON,
     all_right,
@@ -17,7 +17,6 @@ from customer_site.form_fields import (
     forget,
     read,
     read_person,
-    sentence,
     text_box,
     text_field,
 )
@@ -25,6 +24,7 @@ from customer_site.formatting import clock, day_and_time, duration, long_day, mo
 from customer_site.live import refresh_when_changed
 from customer_site.pages import Pages
 from customer_site.time_picker import choose_time, chosen_time, suggest
+from customer_site.wording import sentence, status_label
 
 ALL = 0  # the category filter that shows everything
 # The service and the time. They say nothing about the person who chose them.
