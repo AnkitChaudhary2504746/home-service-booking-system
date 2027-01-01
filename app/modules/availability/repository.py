@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.modules.availability.models import TimeOff, Weekday, WorkingHours
+from app.modules.availability.models import TimeOff, WorkingHours
 
 
 class AvailabilityRepository:
@@ -22,12 +22,11 @@ class AvailabilityRepository:
         self._db.execute(delete(WorkingHours).where(WorkingHours.provider_id == provider_id))
         self._db.add_all(periods)
 
-    def list_working_hours_on(
-        self, provider_ids: Collection[int], weekday: Weekday
-    ) -> Sequence[WorkingHours]:
+    def list_working_hours_of(self, provider_ids: Collection[int]) -> Sequence[WorkingHours]:
+        """The whole week of several providers."""
         return self._db.scalars(
             select(WorkingHours)
-            .where(WorkingHours.provider_id.in_(provider_ids), WorkingHours.weekday == weekday)
+            .where(WorkingHours.provider_id.in_(provider_ids))
             .order_by(WorkingHours.start_time)
         ).all()
 

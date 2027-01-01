@@ -19,7 +19,13 @@ from app.modules.accounts.schemas import (
     ProfileUpdate,
 )
 from app.modules.accounts.service import AccountService
-from app.modules.availability.schemas import AvailableSlots, SlotDay
+from app.modules.availability.schemas import (
+    AvailableDays,
+    AvailableSlots,
+    DayLimit,
+    FromDay,
+    SlotDay,
+)
 from app.modules.bookings.router import TIME_UNAVAILABLE
 from app.modules.bookings.schemas import BookingConfirmation, BookingReference
 from app.modules.self_service.schemas import CustomerCancel, CustomerReschedule
@@ -143,6 +149,22 @@ def list_my_slots(
 ) -> AvailableSlots:
     """Times on one day to which this booking can move."""
     return accounts.list_available_slots(token, reference, date)
+
+
+@public_router.get(
+    "/bookings/{reference}/available-days",
+    response_model=AvailableDays,
+    responses={**LOGIN_REQUIRED, **NOT_FOUND, **CONFLICT},
+)
+def list_my_days(
+    reference: BookingReference,
+    accounts: Accounts,
+    token: Token,
+    first_day: FromDay = None,
+    limit: DayLimit = 10,
+) -> AvailableDays:
+    """The next days to which this booking can move."""
+    return accounts.list_available_days(token, reference, first_day, limit)
 
 
 @public_router.post(

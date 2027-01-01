@@ -14,6 +14,7 @@ OPEN_TO_EVERYONE = {
     "GET /api/v1/services",
     "GET /api/v1/services/{service_id}",
     "GET /api/v1/services/{service_id}/available-slots",
+    "GET /api/v1/services/{service_id}/available-days",
     # These check the booking's own code or token instead.
     "POST /api/v1/bookings/{reference}/access-code",
     "POST /api/v1/bookings/{reference}/access-token",
@@ -31,6 +32,7 @@ OPEN_TO_EVERYONE = {
     "POST /api/v1/me/bookings",
     "GET /api/v1/me/bookings/{reference}",
     "GET /api/v1/me/bookings/{reference}/available-slots",
+    "GET /api/v1/me/bookings/{reference}/available-days",
     "POST /api/v1/me/bookings/{reference}/reschedule",
     "POST /api/v1/me/bookings/{reference}/cancel",
 }

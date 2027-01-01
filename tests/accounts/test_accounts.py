@@ -313,6 +313,7 @@ ENDPOINTS = [
     ("GET", "/bookings", None),
     ("POST", "/bookings", {**PROFILE, **VISIT, "service_id": 1}),
     ("GET", "/bookings/{reference}", None),
+    ("GET", "/bookings/{reference}/available-days", None),
     ("POST", "/bookings/{reference}/reschedule", {"starts_at": f"{TUESDAY}T10:00:00"}),
     ("POST", "/bookings/{reference}/cancel", {}),
 ]

@@ -18,7 +18,7 @@ from app.modules.accounts.schemas import (
     Profile,
     ProfileUpdate,
 )
-from app.modules.availability.schemas import AvailableSlots
+from app.modules.availability.schemas import AvailableDays, AvailableSlots
 from app.modules.bookings.schemas import BookingConfirmation, BookingCreate
 from app.modules.bookings.service import BookingService
 from app.modules.business.service import BusinessSettingsService
@@ -133,6 +133,12 @@ class AccountService:
     def list_available_slots(self, token: str | None, reference: str, day: date) -> AvailableSlots:
         self.get_booking(token, reference)
         return self._bookings.list_available_slots(reference, day)
+
+    def list_available_days(
+        self, token: str | None, reference: str, first_day: date | None, limit: int
+    ) -> AvailableDays:
+        self.get_booking(token, reference)
+        return self._bookings.list_available_days(reference, first_day, limit)
 
     def reschedule(
         self, token: str | None, reference: str, data: CustomerReschedule
